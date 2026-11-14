@@ -200,9 +200,12 @@ describe("pied de page", () => {
       "/fr/contact",
       "/fr/faq",
       "/fr/privacy-rules",
-      "/fr/deletion-of-account",
+      "/fr/request/deletion-of-delivery-account",
     ])
       expect(html).toContain(`href="${href}"`);
+    // « Supprimer mon compte » mène à la page du compte client, pas à celle
+    // des livreurs (/fr/deletion-of-account, appli Chicken Nation Deli).
+    expect(html).not.toContain('href="/fr/deletion-of-account"');
     // « Politique de confidentialité » mène à la politique de confidentialité,
     // plus aux termes et conditions (recette SEO 2).
     expect(html).toMatch(

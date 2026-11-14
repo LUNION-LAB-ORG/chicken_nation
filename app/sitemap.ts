@@ -39,6 +39,9 @@ const PAGES_FIXES: {
   // « Ton avis compte » : adresse imposée par le client (QR code imprimé).
   { chemin: "/fr/avis", priorite: 0.4, frequence: "yearly" },
   { chemin: "/fr/privacy-rules", priorite: 0.2, frequence: "yearly" },
+  // Appli des livreurs (com.chickennation.deli) : adresses déclarées dans sa
+  // Play Console. Ne pas les renommer sans changer la fiche.
+  { chemin: "/fr/privacy-rules/livreurs", priorite: 0.2, frequence: "yearly" },
   { chemin: "/fr/deletion-of-account", priorite: 0.2, frequence: "yearly" },
   // Adresse imposée par la déclaration « Data safety » de Google Play
   // (com.chickennation.app). Ne pas renommer sans changer la Play Console.

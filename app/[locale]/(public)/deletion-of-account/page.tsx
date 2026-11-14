@@ -4,27 +4,35 @@ import { pageMetadata } from "../../meta";
 
 import { Ancre } from "@/components/site/Ancre";
 import { Encadre, TexteLong } from "@/components/site/TexteLong";
-import { INSECABLE } from "@/lib/typo";
+import { INSECABLE, TELEPHONE, telLien } from "@/lib/typo";
 
 export const metadata = pageMetadata({
   chemin: "/deletion-of-account",
-  titre: "Supprimer mon compte",
+  titre: "Supprimer mon compte livreur",
   description:
-    "Comment supprimer votre compte CHICKEN NATION et les données personnelles qui y sont liées.",
+    "Comment supprimer votre compte livreur Chicken Nation Deli, ce qui est effacé au bout de 90 jours et ce qui est conservé.",
 });
 
-// Étapes dans l'application (Google Play exige une page publique qui les décrit).
+/**
+ * SUPPRESSION DU COMPTE LIVREUR (appli `com.chickennation.deli`).
+ *
+ * ⚠️ Adresse déclarée dans la Play Console de l'appli livreur (section
+ * « Sécurité des données »). Ne pas la renommer sans changer la fiche.
+ * La page du compte CLIENT est `/fr/request/deletion-of-delivery-account`.
+ *
+ * ⚠️ Le texte décrit ce que le code fait VRAIMENT : demande depuis Réglages
+ * avec le code à 4 chiffres, compte coupé tout de suite et récupérable en se
+ * reconnectant pendant 90 jours (`AuthDelivererService`), puis effacement par
+ * la tâche de 3 h (`donneesEffacementLivreur` du serveur).
+ */
 const ETAPES = [
-  "Ouvrez l'application Chicken Nation sur votre téléphone et connectez-vous si ce n'est pas encore fait",
-  "Ouvrez le menu principal (icône ≡ en haut à gauche de l'écran d'accueil)",
-  "Sélectionnez « Paramètres » en bas du menu",
-  "Dans l'écran Paramètres, cliquez sur « Mon compte »",
-  "Faites défiler vers le bas",
-  "Appuyez sur « Supprimer mon compte »",
+  "Ouvrez l'application Chicken Nation Deli et connectez-vous",
+  "Touchez l'onglet « Profil » en bas de l'écran",
+  "Ouvrez « Réglages »",
+  "En bas, sous « Attention », touchez « Supprimer mon compte »",
+  "Saisissez votre code à 4 chiffres, puis touchez « Supprimer »",
 ];
 
-// Contenu repris tel quel de l'ancienne page (seules la typographie et la mise
-// en page changent). Composant serveur : plus aucun JavaScript sur la page.
 export default async function SuppressionCompte({
   params,
 }: {
@@ -37,73 +45,73 @@ export default async function SuppressionCompte({
   return (
     <TexteLong
       fondEntete="jaune"
-      // Date du dernier changement du texte (commit 1c243c6), et non celle de la
-      // construction : chaque déploiement la changeait.
-      miseAJour={`Dernière mise à jour${INSECABLE}: 6${INSECABLE}août${INSECABLE}2025`}
-      surtitre="Supprimer mon compte"
-      titre="Suppression de compte client"
+      miseAJour={`Dernière mise à jour${INSECABLE}: 14${INSECABLE}novembre${INSECABLE}2026`}
+      surtitre="Application Chicken Nation Deli"
+      titre="Supprimer mon compte livreur"
     >
-      <Encadre genre="alerte" titre="Note importante">
+      <Encadre genre="alerte" titre="Avant de commencer">
         <p>
-          La suppression de votre compte est définitive et ne peut pas être
-          annulée. Nous vous recommandons de terminer ou transférer vos courses
-          en cours avant la suppression.
+          Terminez vos courses en cours. Dès la demande, votre compte est coupé
+          et vous ne recevez plus de courses.
         </p>
       </Encadre>
 
-      <h2>Procédure de suppression</h2>
+      <h2>Depuis l&apos;application</h2>
       <ol>
         {ETAPES.map((etape) => (
           <li key={etape}>{etape}</li>
         ))}
       </ol>
 
-      <h2>Données supprimées</h2>
-      <ul>
-        <li>Votre profil utilisateur</li>
-        <li>Vos performances enregistrées</li>
-        <li>Votre emploi du temps</li>
-        <li>Vos courses assignées</li>
-        <li>Vos préférences de notification</li>
-        <li>Tout l&apos;historique de vos activités</li>
-      </ul>
-
-      <h2>Données conservées</h2>
-      <ul>
-        <li>Données agrégées et anonymisées</li>
-        <li>Données nécessaires aux obligations légales et comptables</li>
-      </ul>
-
-      <h2>Délais de conservation</h2>
+      <h2>Si vous n&apos;avez plus l&apos;application</h2>
       <p>
-        La suppression de vos données personnelles sera effective sous 30
-        {INSECABLE}jours. Les sauvegardes peuvent être conservées jusqu&apos;à
-        90{INSECABLE}jours.
+        Écrivez à{" "}
+        <a href="mailto:info@chicken-nation.com">info@chicken-nation.com</a> ou
+        appelez le{" "}
+        <a className="whitespace-nowrap" href={telLien()}>
+          +225 {TELEPHONE}
+        </a>{" "}
+        en indiquant le numéro de téléphone de votre compte. Nous traitons la
+        demande sous 30{INSECABLE}jours.
+      </p>
+
+      <h2>Pendant 90{INSECABLE}jours, vous pouvez changer d&apos;avis</h2>
+      <p>
+        Reconnectez-vous avec votre numéro et votre code{INSECABLE}:
+        l&apos;application vous propose de récupérer votre compte.
+      </p>
+
+      <h2>Ce qui est effacé au bout de 90{INSECABLE}jours</h2>
+      <ul>
+        <li>Vos nom, prénom, genre, numéro de téléphone et e-mail</li>
+        <li>Votre photo de profil</li>
+        <li>
+          Les photos de votre pièce d&apos;identité et de votre permis de
+          conduire
+        </li>
+        <li>Les numéros de votre permis et de votre immatriculation</li>
+        <li>L&apos;adresse de votre domicile</li>
+        <li>Vos positions</li>
+        <li>L&apos;identifiant de notifications de votre téléphone</li>
+      </ul>
+      <p>Votre numéro de téléphone est libéré et la connexion n&apos;est plus possible.</p>
+
+      <h2>Ce qui est conservé, et pourquoi</h2>
+      <p>
+        L&apos;historique des courses reste, rattaché à un compte qui ne
+        désigne plus personne{INSECABLE}: nos obligations comptables et le
+        règlement des litiges l&apos;imposent. Les appels n&apos;ont jamais été
+        enregistrés.
       </p>
 
       <h2>Protection des données</h2>
       <p>
         Vos données sont traitées conformément à notre{" "}
-        <Ancre href="/fr/privacy-rules">politique de confidentialité</Ancre> et
-        aux lois en vigueur.
+        <Ancre href="/fr/privacy-rules/livreurs">
+          politique de confidentialité des livreurs
+        </Ancre>{" "}
+        et aux lois en vigueur.
       </p>
-
-      <Encadre titre={`Besoin d'aide${INSECABLE}?`}>
-        <ul>
-          <li>
-            <a
-              className="inline-flex min-h-11 items-center"
-              href="mailto:info@chicken-nation.com"
-            >
-              info@chicken-nation.com
-            </a>
-          </li>
-          <li>
-            Section «{INSECABLE}Aide{INSECABLE}» dans les Paramètres de
-            l&apos;application
-          </li>
-        </ul>
-      </Encadre>
     </TexteLong>
   );
 }

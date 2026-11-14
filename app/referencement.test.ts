@@ -141,6 +141,7 @@ describe("sitemap", () => {
       "/fr/contact",
       "/fr/avis",
       "/fr/privacy-rules",
+      "/fr/privacy-rules/livreurs",
       "/fr/deletion-of-account",
       "/fr/restaurants/zone-4",
       "/fr/restaurants/angre",
@@ -396,5 +397,42 @@ describe("page « Ton avis compte » : adresse imposée /fr/avis", () => {
     } finally {
       globalThis.fetch = fetchOrigine;
     }
+  });
+});
+
+describe("appli des livreurs : pages déclarées dans sa Play Console", () => {
+  it("politique de confidentialité /fr/privacy-rules/livreurs et suppression /fr/deletion-of-account", async () => {
+    const { metadata: confidentialite } = await import(
+      "./[locale]/(public)/privacy-rules/livreurs/page"
+    );
+    const { metadata: suppression } = await import(
+      "./[locale]/(public)/deletion-of-account/page"
+    );
+
+    expect(confidentialite.alternates.canonical).toBe(`${SITE}/fr/privacy-rules/livreurs`);
+    expect(suppression.alternates.canonical).toBe(`${SITE}/fr/deletion-of-account`);
+    for (const meta of [confidentialite, suppression]) {
+      expect(meta.robots).toBeUndefined();
+      expect(meta.description.length).toBeLessThanOrEqual(155);
+      expect(meta.description).not.toMatch(/[—–]/);
+    }
+  });
+
+  it("textes fidèles au code : arrière-plan, appels non enregistrés, 90 jours, étapes de l'appli", () => {
+    const lire = (chemin: string) =>
+      readFileSync(path.join(import.meta.dir, "[locale]/(public)", chemin), "utf8");
+    const confidentialite = lire("privacy-rules/livreurs/page.tsx");
+    const suppression = lire("deletion-of-account/page.tsx");
+
+    expect(confidentialite).toContain("arrière-plan");
+    expect(confidentialite).toContain("ne sont pas enregistrés");
+    expect(confidentialite).toContain("90{INSECABLE}jours");
+    expect(suppression).toContain("« Profil »");
+    expect(suppression).toContain("« Réglages »");
+    expect(suppression).toContain("code à 4 chiffres");
+    // Plus les écrans de l'ancienne appli.
+    expect(suppression).not.toContain("≡");
+    expect(suppression).not.toContain("Mon compte »");
+    for (const texte of [confidentialite, suppression]) expect(texte).not.toMatch(/[—–]/);
   });
 });

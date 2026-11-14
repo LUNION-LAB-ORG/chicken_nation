@@ -55,8 +55,10 @@ export const LIENS_PIED: readonly ILienSite[] = [
   // (/fr/politique) ne sont plus liés : leur texte est un modèle jamais
   // rempli (autre restaurant, prix en euros), à remplacer par le client.
   { href: "/fr/privacy-rules", libelle: "Politique de confidentialité" },
-  // Demandé par Google Play pour la fiche de l'application.
-  { href: "/fr/deletion-of-account", libelle: "Supprimer mon compte" },
+  // Demandé par Google Play pour la fiche de l'application cliente : la page
+  // du compte CLIENT (son adresse parle de « delivery » par héritage). La
+  // page des livreurs, /fr/deletion-of-account, n'est pas pour les clients.
+  { href: "/fr/request/deletion-of-delivery-account", libelle: "Supprimer mon compte" },
 ];
 
 /** Chemin sans barre finale ni ancre (« /fr/carte/ » → « /fr/carte »). */
