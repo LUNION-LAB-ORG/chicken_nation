@@ -28,6 +28,11 @@ import {
 } from "../../utils/caisse.utils";
 import { messageErreurAction } from "../../utils/erreur-action.utils";
 import {
+  fraisPaiement,
+  type MoyenEnLigne,
+  tauxDuMoyen,
+} from "../../utils/frais-paiement.utils";
+import {
   etatPaiement,
   lireCommandeEnAttente,
   lireMarquePaiement,
@@ -42,6 +47,7 @@ import {
 } from "../../utils/memoire-navigateur.utils";
 import { aPayer } from "../../utils/statut.utils";
 
+import { ChoixMoyenEnLigne } from "./ChoixMoyenEnLigne";
 import { ChoixPaiement } from "./ChoixPaiement";
 import { classePanneau, ErreurEtape, TitreEtape } from "./EtapePanier";
 import {
@@ -205,6 +211,8 @@ export function EtapePaiement({
   }, [restaurantPaiement]);
   const enLigneCoupe = !aLaLivraison && disponibilite?.disponible === false;
   const fournisseurEnLigne = disponibilite?.fournisseur ?? "kkiapay";
+  const [moyenEnLigne, setMoyenEnLigne] =
+    useState<MoyenEnLigne>("mobile_money");
 
   const { pret, erreurChargement, reessayer, payer, echec, marque } =
     usePaiementCommande({
@@ -419,6 +427,7 @@ export function EtapePaiement({
           amount: commande.montant,
         },
         commande.paiement,
+        moyenEnLigne,
       );
 
       if (!ouvert) return onRelais(commande.id);
@@ -432,6 +441,16 @@ export function EtapePaiement({
   };
 
   const montant = courante ? Math.ceil(courante.montant) : totalEstime;
+  // Paystack : frais du moyen choisi, ajoutés au montant payé (25/11).
+  const tauxFrais =
+    !aLaLivraison && fournisseurEnLigne === "paystack" && !enLigneCoupe
+      ? (courante?.paiement?.frais ?? disponibilite?.frais ?? null)
+      : null;
+  const fraisEnLigne = fraisPaiement(
+    montant,
+    tauxDuMoyen(tauxFrais, moyenEnLigne),
+  );
+  const aPayerEnLigne = montant + fraisEnLigne;
   const occupe = etat === "creation";
   // Paiement commencé lors d'une visite précédente (page rechargée, onglet
   // rouvert) : il a pu aboutir sans qu'on le sache.
@@ -444,12 +463,12 @@ export function EtapePaiement({
   const libelle = aLaLivraison
     ? libelleValidation(occupe)
     : erreurChargement
-      ? `Payer ${fcfa(montant)}`
+      ? `Payer ${fcfa(aPayerEnLigne)}`
       : !pret
         ? "Préparation du paiement…"
         : etat === "creation"
           ? "Création de la commande…"
-          : `Payer ${fcfa(montant)}`;
+          : `Payer ${fcfa(aPayerEnLigne)}`;
   // Messages du paiement en ligne : sans objet à la livraison.
   const enLigne = !aLaLivraison;
   const avertiIci =
@@ -488,11 +507,22 @@ export function EtapePaiement({
           ))}
         </div>
         {propose ? (
-          <ChoixPaiement
-            fournisseur={fournisseurEnLigne}
-            moyen={aLaLivraison ? "OFFLINE" : "ONLINE"}
-            onChange={changerMoyen}
-          />
+          <>
+            <ChoixPaiement
+              fournisseur={fournisseurEnLigne}
+              moyen={aLaLivraison ? "OFFLINE" : "ONLINE"}
+              onChange={changerMoyen}
+            />
+            {tauxFrais ? (
+              <ChoixMoyenEnLigne
+                frais={tauxFrais}
+                montant={montant}
+                moyen={moyenEnLigne}
+                prefixe="caisse"
+                onChange={setMoyenEnLigne}
+              />
+            ) : null}
+          </>
         ) : (
           <>
             <div className="grid gap-2">
@@ -500,16 +530,26 @@ export function EtapePaiement({
                 Paiement en ligne avec{" "}
                 {fournisseurEnLigne === "paystack" ? "Paystack" : "KKiaPay"}
               </p>
-              <ul className="flex list-none flex-wrap gap-1.5">
-                {MOYENS_EN_LIGNE[fournisseurEnLigne].map((m) => (
-                  <li
-                    key={m}
-                    className="rounded-pilule border border-trait bg-surface px-3 py-1 text-[13px] font-semibold"
-                  >
-                    {m}
-                  </li>
-                ))}
-              </ul>
+              {tauxFrais ? (
+                <ChoixMoyenEnLigne
+                  frais={tauxFrais}
+                  montant={montant}
+                  moyen={moyenEnLigne}
+                  prefixe="caisse"
+                  onChange={setMoyenEnLigne}
+                />
+              ) : (
+                <ul className="flex list-none flex-wrap gap-1.5">
+                  {MOYENS_EN_LIGNE[fournisseurEnLigne].map((m) => (
+                    <li
+                      key={m}
+                      className="rounded-pilule border border-trait bg-surface px-3 py-1 text-[13px] font-semibold"
+                    >
+                      {m}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <p className="text-[13px] leading-[1.45] text-encre-doux">
               {TEXTE_PAIEMENT_EN_LIGNE}

@@ -49,6 +49,10 @@ import {
   versPlatDetail,
   versReglagesFidelite,
 } from "../utils/reponses-api.utils";
+import {
+  type MoyenEnLigne,
+  versTauxFrais,
+} from "../utils/frais-paiement.utils";
 import { aConfirmer, aPayer } from "../utils/statut.utils";
 
 import { obtenirClientAction } from "./connexion.action";
@@ -67,6 +71,7 @@ const versPaiement = (p: unknown): IConfigPaiement | null => {
   const commun = {
     disponible: x?.disponible !== false,
     message: typeof x?.message === "string" ? x.message : null,
+    frais: x?.provider === "paystack" ? versTauxFrais(x?.frais) : null,
   };
 
   if (x?.provider === "paystack") {
@@ -131,6 +136,7 @@ export async function disponibilitePaiementAction(
     disponible: true,
     fournisseur: "kkiapay",
     message: null,
+    frais: null,
   };
   const requete =
     restaurantId && estUuid(restaurantId)
@@ -147,21 +153,29 @@ export async function disponibilitePaiementAction(
     disponible: res.data.disponible !== false,
     fournisseur: res.data.fournisseur === "paystack" ? "paystack" : "kkiapay",
     message: typeof res.data.message === "string" ? res.data.message : null,
+    frais:
+      res.data.fournisseur === "paystack"
+        ? versTauxFrais(res.data.frais)
+        : null,
   };
 }
 
 /**
- * Lance la page de paiement Paystack d'une commande du client. Le serveur
- * choisit le compte du restaurant et l'adresse de retour (la page de suivi
- * de cette commande) ; le lien rendu n'est suivi que s'il mène chez Paystack.
+ * Lance la page de paiement Paystack d'une commande du client, pour le moyen
+ * choisi (Mobile Money ou carte : les frais en dépendent). Le serveur choisit
+ * le compte du restaurant, calcule les frais et fixe l'adresse de retour (la
+ * page de suivi de cette commande) ; le lien rendu n'est suivi que s'il mène
+ * chez Paystack.
  */
 export async function lancerPaiementPaystackAction(
   id: string,
+  moyen: MoyenEnLigne = "mobile_money",
 ): Promise<Resultat<{ url: string; reference: string }>> {
   if (!estUuid(id)) return { ok: false, message: "Commande introuvable." };
   const res = await appelApi<Brut>("/paiement-en-ligne/paystack/initialiser", {
     methode: "POST",
-    corps: { order_id: id },
+    // Le moyen choisi fixe les frais ; la page ne propose ensuite que lui.
+    corps: { order_id: id, moyen: moyen === "card" ? "card" : "mobile_money" },
     entetes: { "x-canal-commande": "web" },
   });
 

@@ -255,6 +255,8 @@ export interface IConfigPaiement {
   /** Faux : paiement en ligne coupé, ou restaurant sans compte prêt. */
   disponible: boolean;
   message: string | null;
+  /** Paystack : frais ajoutés selon le moyen, en pourcentage du montant. */
+  frais: { mobile_money: number; carte: number } | null;
 }
 
 /** Le paiement en ligne est-il proposé (réglage du back office) ? */
@@ -262,6 +264,8 @@ export interface IDisponibilitePaiement {
   disponible: boolean;
   fournisseur: "kkiapay" | "paystack";
   message: string | null;
+  /** Paystack : frais ajoutés selon le moyen, en pourcentage du montant. */
+  frais: { mobile_money: number; carte: number } | null;
 }
 
 // ── Fidélité ──────────────────────────────────────────────────────────────

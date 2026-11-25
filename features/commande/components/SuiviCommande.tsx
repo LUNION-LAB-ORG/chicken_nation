@@ -26,6 +26,11 @@ import {
 import { articlesDeCommande } from "../utils/analytique.utils";
 import { pointsLisibles } from "../utils/fidelite.utils";
 import {
+  fraisPaiement,
+  type MoyenEnLigne,
+  tauxDuMoyen,
+} from "../utils/frais-paiement.utils";
+import {
   etatPaiement,
   type IEcartMontant,
   type IEcartPoints,
@@ -60,6 +65,7 @@ import {
 } from "../utils/suivi.utils";
 
 import { BoutonRecommander, ConfirmationModifier } from "./ActionsCommande";
+import { ChoixMoyenEnLigne } from "./caisse/ChoixMoyenEnLigne";
 import { EnteteEcran } from "./EnteteEcran";
 import { FriseSuivi, PastilleStatut } from "./FriseSuivi";
 import {
@@ -457,10 +463,21 @@ export default function SuiviCommande({
     };
   }, [relire, rapide, termine, arrete]);
 
+  // Paystack : le client choisit son moyen, les frais en dépendent (25/11).
+  const [moyenEnLigne, setMoyenEnLigne] =
+    useState<MoyenEnLigne>("mobile_money");
+  const tauxFrais =
+    paiement?.fournisseur === "paystack" && paiement.disponible
+      ? paiement.frais
+      : null;
+  const fraisEnLigne = commande
+    ? fraisPaiement(commande.amount, tauxDuMoyen(tauxFrais, moyenEnLigne))
+    : 0;
+
   const payer = useCallback(() => {
     if (!commande || !paiement || !aPayer(commande)) return;
-    ouvrirPaiementCommande(commande, paiement);
-  }, [commande, paiement, ouvrirPaiementCommande]);
+    ouvrirPaiementCommande(commande, paiement, moyenEnLigne);
+  }, [commande, paiement, ouvrirPaiementCommande, moyenEnLigne]);
 
   // Pas d'ouverture automatique du module de paiement : KKiaPay ignore un
   // appel fait avant d'avoir fini de se préparer, sans aucun moyen de le
@@ -790,6 +807,15 @@ export default function SuiviCommande({
                         "Le paiement en ligne est momentanément indisponible."}
                     </p>
                   ) : null}
+                  {tauxFrais ? (
+                    <ChoixMoyenEnLigne
+                      frais={tauxFrais}
+                      montant={commande.amount}
+                      moyen={moyenEnLigne}
+                      prefixe="suivi"
+                      onChange={setMoyenEnLigne}
+                    />
+                  ) : null}
                   {erreurChargement ? (
                     <>
                       <p className="text-sm text-rouge" role="alert">
@@ -825,7 +851,7 @@ export default function SuiviCommande({
                       onClick={payer}
                     >
                       {pret
-                        ? `Payer ${fcfa(Math.ceil(commande.amount))}`
+                        ? `Payer ${fcfa(Math.ceil(commande.amount) + fraisEnLigne)}`
                         : "Préparation du paiement…"}
                     </Bouton>
                   )}

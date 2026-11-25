@@ -5,6 +5,7 @@ import type {
   ICommande,
   IConfigPaiement,
 } from "../types/commande.types";
+import type { MoyenEnLigne } from "../utils/frais-paiement.utils";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -104,6 +105,8 @@ export function usePaiementCommande({
     (
       commande: Pick<ICommande, "reference" | "amount"> & { id?: string },
       paiement: IConfigPaiement,
+      /** Paystack : moyen choisi par le client (il fixe les frais). */
+      moyen: MoyenEnLigne = "mobile_money",
     ) => {
       setEchec(false);
       if (paiement.fournisseur === "paystack") {
@@ -115,7 +118,7 @@ export function usePaiementCommande({
 
         ecrireMarquePaiement(ref, m);
         setMarque(m);
-        void lancerPaiementPaystackAction(id).then((res) => {
+        void lancerPaiementPaystackAction(id, moyen).then((res) => {
           if (res.ok) {
             window.location.assign(res.data.url);
 
