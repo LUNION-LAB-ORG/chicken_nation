@@ -243,9 +243,25 @@ export interface ILivraisonDisponible {
   message: string | null;
 }
 
+/**
+ * Bloc de paiement renvoyé avec une commande. KKiaPay : clé publique du
+ * compte du restaurant. Paystack (25/11) : aucune clé, la page de paiement
+ * est lancée par le serveur.
+ */
 export interface IConfigPaiement {
+  fournisseur: "kkiapay" | "paystack";
   public_key: string;
   sandbox: boolean;
+  /** Faux : paiement en ligne coupé, ou restaurant sans compte prêt. */
+  disponible: boolean;
+  message: string | null;
+}
+
+/** Le paiement en ligne est-il proposé (réglage du back office) ? */
+export interface IDisponibilitePaiement {
+  disponible: boolean;
+  fournisseur: "kkiapay" | "paystack";
+  message: string | null;
 }
 
 // ── Fidélité ──────────────────────────────────────────────────────────────

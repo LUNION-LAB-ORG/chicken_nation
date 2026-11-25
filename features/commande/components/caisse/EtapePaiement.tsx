@@ -4,6 +4,7 @@ import type {
   IClient,
   IConfigPaiement,
   ICreationCommande,
+  IDisponibilitePaiement,
   ILignePanier,
   MoyenPaiement,
 } from "../../types/commande.types";
@@ -15,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   annulerCommandeAction,
   creerCommandeAction,
+  disponibilitePaiementAction,
   obtenirCommandeAction,
 } from "../../actions/commande.action";
 import { usePaiementCommande } from "../../hooks/usePaiementCommande";
@@ -45,6 +47,7 @@ import { classePanneau, ErreurEtape, TitreEtape } from "./EtapePanier";
 import {
   libelleValidation,
   lieuPaiementCommence,
+  MOYENS_EN_LIGNE,
   TEXTE_PAIEMENT_EN_LIGNE,
 } from "./textes-caisse";
 
@@ -52,15 +55,6 @@ import { Bouton } from "@/components/site/Bouton";
 import { Lien } from "@/components/site/Lien";
 import { evenementCommerce } from "@/lib/analytique";
 import { fcfa, INSECABLE, TELEPHONE, telLien } from "@/lib/typo";
-
-/** Moyens acceptés par KKiaPay (maquette, JS 1209). */
-const MOYENS = [
-  "Wave",
-  "Orange Money",
-  "MTN MoMo",
-  "Moov Money",
-  "Carte bancaire",
-];
 
 /** Commande créée par cette étape, pas encore payée. */
 interface ICommandeOuverte {
@@ -190,10 +184,34 @@ export function EtapePaiement({
   // ligne : à la livraison, l'empreinte n'est jamais la même).
   const courante = ouverte && ouverte.signature === signature ? ouverte : null;
 
+  // Paiement en ligne (25/11) : réglé au back office (coupé, KKiaPay ou
+  // Paystack ; avec Paystack, restaurant dont le compte est prêt). En
+  // livraison, le restaurant n'est connu qu'à la création : le serveur tranche.
+  const [disponibilite, setDisponibilite] =
+    useState<IDisponibilitePaiement | null>(null);
+  const restaurantPaiement =
+    creation.mode === "PICKUP" ? creation.restaurantId : null;
+
+  useEffect(() => {
+    let actif = true;
+
+    void disponibilitePaiementAction(restaurantPaiement).then((d) => {
+      if (actif) setDisponibilite(d);
+    });
+
+    return () => {
+      actif = false;
+    };
+  }, [restaurantPaiement]);
+  const enLigneCoupe = !aLaLivraison && disponibilite?.disponible === false;
+  const fournisseurEnLigne = disponibilite?.fournisseur ?? "kkiapay";
+
   const { pret, erreurChargement, reessayer, payer, echec, marque } =
     usePaiementCommande({
       reference: courante?.reference ?? null,
       client,
+      fournisseur:
+        courante?.paiement?.fournisseur ?? disponibilite?.fournisseur,
       apresSucces: () => {
         succes.current = true;
         const c = ouverteRef.current;
@@ -395,7 +413,11 @@ export function EtapePaiement({
       if (!commande.paiement) return onRelais(commande.id);
       succes.current = false;
       const ouvert = payer(
-        { reference: commande.reference, amount: commande.montant },
+        {
+          id: commande.id,
+          reference: commande.reference,
+          amount: commande.montant,
+        },
         commande.paiement,
       );
 
@@ -467,6 +489,7 @@ export function EtapePaiement({
         </div>
         {propose ? (
           <ChoixPaiement
+            fournisseur={fournisseurEnLigne}
             moyen={aLaLivraison ? "OFFLINE" : "ONLINE"}
             onChange={changerMoyen}
           />
@@ -474,10 +497,11 @@ export function EtapePaiement({
           <>
             <div className="grid gap-2">
               <p className="text-base font-bold">
-                Paiement en ligne avec KKiaPay
+                Paiement en ligne avec{" "}
+                {fournisseurEnLigne === "paystack" ? "Paystack" : "KKiaPay"}
               </p>
               <ul className="flex list-none flex-wrap gap-1.5">
-                {MOYENS.map((m) => (
+                {MOYENS_EN_LIGNE[fournisseurEnLigne].map((m) => (
                   <li
                     key={m}
                     className="rounded-pilule border border-trait bg-surface px-3 py-1 text-[13px] font-semibold"
@@ -607,6 +631,16 @@ export function EtapePaiement({
             sera payée.
           </p>
         ) : null}
+        {enLigneCoupe ? (
+          <p
+            className="rounded-carte bg-jaune-pale px-3.5 py-3 text-sm leading-[1.45] font-semibold"
+            role="status"
+          >
+            {disponibilite?.message ??
+              "Le paiement en ligne est momentanément indisponible."}
+            {propose ? " Vous pouvez payer à la livraison." : ""}
+          </p>
+        ) : null}
         {enLigne && erreurChargement ? (
           <div
             className="flex flex-wrap items-center gap-x-3 gap-y-1"
@@ -633,7 +667,7 @@ export function EtapePaiement({
           disabled={
             aLaLivraison
               ? !pretAPayer
-              : !pret || !pretAPayer || erreurChargement
+              : !pret || !pretAPayer || erreurChargement || enLigneCoupe
           }
           icone={aLaLivraison ? "coche" : "cadenas"}
           // Le total reste visible à côté : sous 420 px, « Valider » suffit.

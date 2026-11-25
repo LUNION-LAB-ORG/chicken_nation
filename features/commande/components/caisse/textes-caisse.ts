@@ -172,6 +172,16 @@ export const textePreparation = (nom: string, km: number | null) =>
 export const DETAIL_PAIEMENT_EN_LIGNE =
   "Wave, Orange Money, MTN MoMo, Moov Money ou carte bancaire";
 
+/** Moyens acceptés par Paystack en Côte d'Ivoire (25/11) : pas de Moov Money. */
+export const DETAIL_PAIEMENT_EN_LIGNE_PAYSTACK =
+  "Wave, Orange Money, MTN MoMo ou carte bancaire";
+
+/** Moyens du paiement en ligne, selon le prestataire réglé au back office. */
+export const MOYENS_EN_LIGNE: Record<"kkiapay" | "paystack", string[]> = {
+  kkiapay: ["Wave", "Orange Money", "MTN MoMo", "Moov Money", "Carte bancaire"],
+  paystack: ["Wave", "Orange Money", "MTN MoMo", "Carte bancaire"],
+};
+
 /** Ce que le livreur accepte. */
 export const DETAIL_PAIEMENT_LIVRAISON =
   "En espèces ou par Mobile Money, au livreur";

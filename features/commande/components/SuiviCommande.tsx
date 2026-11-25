@@ -10,7 +10,10 @@ import type {
 import { useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { obtenirCommandeAction } from "../actions/commande.action";
+import {
+  obtenirCommandeAction,
+  verifierPaiementPaystackAction,
+} from "../actions/commande.action";
 import { useActionsCommande } from "../hooks/useActionsCommande";
 import { fermerModuleKkiapay } from "../hooks/useKkiapay";
 import { usePaiementCommande } from "../hooks/usePaiementCommande";
@@ -292,12 +295,48 @@ export default function SuiviCommande({
   } = usePaiementCommande({
     reference,
     client,
+    fournisseur: paiement?.fournisseur,
     apresSucces: () => {
       setHorloge(Date.now());
       relire();
     },
     apresEchec: () => relire(),
   });
+
+  // RETOUR DE PAYSTACK (25/11) : la page de paiement revient ici avec
+  // `?reference=…`. Le serveur revérifie alors le paiement chez Paystack et
+  // confirme la commande (le webhook fait de même) ; puis la commande est
+  // relue et l'adresse nettoyée, pour qu'un rechargement ne revérifie rien.
+  const [verification, setVerification] = useState(false);
+  const [paiementNonAbouti, setPaiementNonAbouti] = useState(false);
+
+  useEffect(() => {
+    const refPaystack = new URLSearchParams(window.location.search).get(
+      "reference",
+    );
+
+    if (!refPaystack) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    let actif = true;
+
+    setVerification(true);
+    void verifierPaiementPaystackAction(refPaystack)
+      .then((res) => {
+        if (!actif) return;
+        if (res.ok && res.data.statut === "PAYEE") setHorloge(Date.now());
+        else setPaiementNonAbouti(true);
+      })
+      .finally(() => {
+        if (!actif) return;
+        setVerification(false);
+        relire();
+      });
+
+    return () => {
+      actif = false;
+    };
+    // Une seule fois, au montage : l'adresse est nettoyée aussitôt.
+  }, []);
 
   // Dernière lecture de la commande, pour la mesure de l'achat ci-dessous
   // (sans relancer cet effet à chaque relecture).
@@ -688,8 +727,8 @@ export default function SuiviCommande({
                 <div className="flex items-center gap-3" role="status">
                   <Roue petite />
                   <p className="text-sm">
-                    Paiement reçu par KKiaPay. Confirmation en cours, cela prend
-                    quelques secondes…
+                    Paiement reçu. Confirmation en cours, cela prend quelques
+                    secondes…
                   </p>
                 </div>
               ) : etat === "verification" ? (
@@ -735,14 +774,20 @@ export default function SuiviCommande({
                       {INSECABLE}: appelez le <Numero />.
                     </p>
                   ) : null}
-                  {echec ? (
+                  {verification ? (
+                    <p className="text-sm font-semibold" role="status">
+                      Vérification de votre paiement…
+                    </p>
+                  ) : null}
+                  {echec || (paiementNonAbouti && !verification) ? (
                     <p className="text-sm text-rouge" role="alert">
                       Le paiement n&apos;a pas abouti. Vous pouvez réessayer.
                     </p>
                   ) : null}
-                  {!paiement ? (
+                  {!paiement || !paiement.disponible ? (
                     <p className="text-sm text-rouge">
-                      Le paiement en ligne est momentanément indisponible.
+                      {paiement?.message ??
+                        "Le paiement en ligne est momentanément indisponible."}
                     </p>
                   ) : null}
                   {erreurChargement ? (
@@ -768,7 +813,13 @@ export default function SuiviCommande({
                           ? "avertissement-paiement"
                           : undefined
                       }
-                      disabled={!pret || !paiement || enCours === "modifier"}
+                      disabled={
+                        !pret ||
+                        !paiement ||
+                        !paiement.disponible ||
+                        verification ||
+                        enCours === "modifier"
+                      }
                       icone="cadenas"
                       taille="grand"
                       onClick={payer}

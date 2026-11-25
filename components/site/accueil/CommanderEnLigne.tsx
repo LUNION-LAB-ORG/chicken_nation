@@ -24,7 +24,7 @@ const ETAPES = [
     icone: { src: "/assets/site/icone-trajet.png", largeur: 200, hauteur: 300 },
     titre: "Payez et suivez",
     texte:
-      "Wave, Orange Money, MTN MoMo, Moov Money ou carte avec KKiaPay. Vous suivez ensuite la commande jusqu'à votre porte.",
+      "Wave, Orange Money, MTN MoMo ou carte bancaire. Vous suivez ensuite la commande jusqu'à votre porte.",
   },
 ] as const;
 

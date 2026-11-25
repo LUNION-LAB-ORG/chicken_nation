@@ -98,6 +98,9 @@ export async function appelApi<T>(
       headers: {
         ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}),
         ...(ip ? { "X-Forwarded-For": ip } : {}),
+        // Le site sait payer par Paystack (25/11) : le serveur ne propose
+        // Paystack qu'aux versions qui l'annoncent.
+        "x-app-paiements": "kkiapay,paystack",
         ...(options.corps && !estFormulaire
           ? { "Content-Type": "application/json" }
           : {}),

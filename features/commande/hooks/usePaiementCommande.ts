@@ -8,6 +8,7 @@ import type {
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { lancerPaiementPaystackAction } from "../actions/commande.action";
 import {
   ecrireMarquePaiement,
   effacerMarquePaiement,
@@ -30,6 +31,11 @@ import { useKkiapay } from "./useKkiapay";
  *    `apresEchec` (la page relit la commande ; le site ne confirme jamais rien
  *    lui-même).
  *
+ * PAYSTACK (25/11) : rien ne s'ouvre dans la page. Le serveur lance la page
+ * de paiement Paystack (compte du restaurant) et le navigateur y part ; au
+ * retour, la page de suivi fait vérifier le paiement par le serveur. `pret`
+ * est alors vrai tout de suite : le module KKiaPay ne sert pas.
+ *
  * `reference` : commande suivie par la page (null tant qu'elle n'est pas lue).
  * La marque d'une commande ouverte par `payer` suit cette commande-là, même
  * si la page n'en suivait aucune (étape Paiement de la caisse).
@@ -37,11 +43,14 @@ import { useKkiapay } from "./useKkiapay";
 export function usePaiementCommande({
   reference,
   client,
+  fournisseur,
   apresSucces,
   apresEchec,
 }: {
   reference: string | null;
   client: IClient;
+  /** Prestataire attendu, s'il est déjà connu (bloc de paiement, disponibilité). */
+  fournisseur?: "kkiapay" | "paystack" | null;
   apresSucces?: () => void;
   apresEchec?: () => void;
 }) {
@@ -93,10 +102,33 @@ export function usePaiementCommande({
    */
   const payer = useCallback(
     (
-      commande: Pick<ICommande, "reference" | "amount">,
+      commande: Pick<ICommande, "reference" | "amount"> & { id?: string },
       paiement: IConfigPaiement,
     ) => {
       setEchec(false);
+      if (paiement.fournisseur === "paystack") {
+        if (!commande.id) return false;
+        const { id, reference: ref } = commande;
+
+        ouverte.current = ref;
+        const m = { ouvertA: Date.now() };
+
+        ecrireMarquePaiement(ref, m);
+        setMarque(m);
+        void lancerPaiementPaystackAction(id).then((res) => {
+          if (res.ok) {
+            window.location.assign(res.data.url);
+
+            return;
+          }
+          setEchec(true);
+          effacerMarquePaiement(ref);
+          setMarque(null);
+          rappels.current.apresEchec?.();
+        });
+
+        return true;
+      }
       const ouvert = ouvrir({
         amount: Math.ceil(commande.amount),
         key: paiement.public_key,
@@ -126,9 +158,11 @@ export function usePaiementCommande({
     setMarque(null);
   }, []);
 
+  const paystack = fournisseur === "paystack";
+
   return {
-    pret,
-    erreurChargement,
+    pret: paystack || pret,
+    erreurChargement: paystack ? false : erreurChargement,
     reessayer,
     payer,
     echec,

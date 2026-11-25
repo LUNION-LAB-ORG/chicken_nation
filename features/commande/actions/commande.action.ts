@@ -8,6 +8,7 @@ import type {
   IConditionsCommande,
   IConfigPaiement,
   ICreationCommande,
+  IDisponibilitePaiement,
   IFideliteClient,
   IFraisLivraison,
   IItineraireLivraison,
@@ -63,11 +64,148 @@ const CONNEXION_REQUISE = "Connectez-vous pour continuer.";
 /** Configuration publique de paiement jointe à une commande par le serveur (clé publique, jamais de secret). */
 const versPaiement = (p: unknown): IConfigPaiement | null => {
   const x = p as Brut | undefined;
+  const commun = {
+    disponible: x?.disponible !== false,
+    message: typeof x?.message === "string" ? x.message : null,
+  };
+
+  if (x?.provider === "paystack") {
+    return {
+      fournisseur: "paystack",
+      public_key: "",
+      sandbox: false,
+      ...commun,
+    };
+  }
 
   return x?.public_key
-    ? { public_key: String(x.public_key), sandbox: !!x.sandbox }
+    ? {
+        fournisseur: "kkiapay",
+        public_key: String(x.public_key),
+        sandbox: !!x.sandbox,
+        ...commun,
+      }
     : null;
 };
+
+/**
+ * Le lien de paiement n'est suivi que s'il mène chez Paystack, en https.
+ * Hors production seulement, `PAYSTACK_HOTES_ESSAI` (hôte:port, séparés par
+ * des virgules) ajoute un faux Paystack local pour les essais.
+ */
+function lienPaystackAccepte(url: string): boolean {
+  let u: URL;
+
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.username || u.password) return false;
+  if (u.protocol === "https:" && u.hostname === "checkout.paystack.com") {
+    return true;
+  }
+  if (process.env.NODE_ENV === "production") return false;
+  const essais = (process.env.PAYSTACK_HOTES_ESSAI ?? "")
+    .split(",")
+    .map((h) => h.trim())
+    .filter(Boolean);
+
+  return essais.includes(u.host);
+}
+
+/** Référence d'une tentative Paystack (commande + « -P » + suffixe). */
+const REFERENCE_PAYSTACK = /^[A-Za-z0-9-]{1,60}-P[A-Z0-9]{1,10}$/;
+
+// ── Paiement en ligne (25/11) ─────────────────────────────────────────────
+
+/**
+ * Le paiement en ligne est-il proposé ? Réglé au back office (interrupteur,
+ * KKiaPay ou Paystack) ; avec Paystack, seulement pour un restaurant dont le
+ * compte est prêt. Serveur plus ancien (route absente) : proposé, par KKiaPay.
+ */
+export async function disponibilitePaiementAction(
+  restaurantId?: string | null,
+): Promise<IDisponibilitePaiement> {
+  const parDefaut: IDisponibilitePaiement = {
+    disponible: true,
+    fournisseur: "kkiapay",
+    message: null,
+  };
+  const requete =
+    restaurantId && estUuid(restaurantId)
+      ? `?restaurant_id=${restaurantId}`
+      : "";
+  const res = await appelApi<Brut>(
+    `/paiement-en-ligne/disponibilite${requete}`,
+    { public: true },
+  );
+
+  if (!res.ok) return parDefaut;
+
+  return {
+    disponible: res.data.disponible !== false,
+    fournisseur: res.data.fournisseur === "paystack" ? "paystack" : "kkiapay",
+    message: typeof res.data.message === "string" ? res.data.message : null,
+  };
+}
+
+/**
+ * Lance la page de paiement Paystack d'une commande du client. Le serveur
+ * choisit le compte du restaurant et l'adresse de retour (la page de suivi
+ * de cette commande) ; le lien rendu n'est suivi que s'il mène chez Paystack.
+ */
+export async function lancerPaiementPaystackAction(
+  id: string,
+): Promise<Resultat<{ url: string; reference: string }>> {
+  if (!estUuid(id)) return { ok: false, message: "Commande introuvable." };
+  const res = await appelApi<Brut>("/paiement-en-ligne/paystack/initialiser", {
+    methode: "POST",
+    corps: { order_id: id },
+    entetes: { "x-canal-commande": "web" },
+  });
+
+  if (!res.ok) return res;
+  const url = String(res.data.authorization_url ?? "");
+  const reference = String(res.data.reference ?? "");
+
+  if (!lienPaystackAccepte(url) || !REFERENCE_PAYSTACK.test(reference)) {
+    return {
+      ok: false,
+      message:
+        "Le paiement en ligne n'a pas pu être lancé. Réessayez dans un instant.",
+    };
+  }
+
+  return { ok: true, data: { url, reference } };
+}
+
+/**
+ * Au retour de Paystack : le serveur revérifie le paiement chez Paystack et
+ * confirme la commande (le webhook fait de même de son côté).
+ */
+export async function verifierPaiementPaystackAction(
+  reference: string,
+): Promise<Resultat<{ statut: "PAYEE" | "EN_ATTENTE" | "ECHEC" }>> {
+  if (!REFERENCE_PAYSTACK.test(reference)) {
+    return { ok: false, message: "Paiement introuvable." };
+  }
+  const res = await appelApi<Brut>("/paiement-en-ligne/paystack/verifier", {
+    methode: "POST",
+    corps: { reference },
+    entetes: { "x-canal-commande": "web" },
+  });
+
+  if (!res.ok) return res;
+  const statut = res.data.statut;
+
+  return {
+    ok: true,
+    data: {
+      statut: statut === "PAYEE" || statut === "ECHEC" ? statut : "EN_ATTENTE",
+    },
+  };
+}
 
 // ── Carte ─────────────────────────────────────────────────────────────────
 

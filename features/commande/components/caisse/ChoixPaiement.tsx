@@ -4,6 +4,7 @@ import type { MoyenPaiement } from "../../types/commande.types";
 
 import {
   DETAIL_PAIEMENT_EN_LIGNE,
+  DETAIL_PAIEMENT_EN_LIGNE_PAYSTACK,
   DETAIL_PAIEMENT_LIVRAISON,
   TEXTE_PAIEMENT_EN_LIGNE,
   TEXTE_PAIEMENT_LIVRAISON,
@@ -18,9 +19,12 @@ import { ChoixRadio, GroupeChoix } from "@/components/site/Choix";
  */
 export function ChoixPaiement({
   moyen,
+  fournisseur,
   onChange,
 }: {
   moyen: MoyenPaiement;
+  /** Prestataire du paiement en ligne (Paystack ne prend pas Moov Money). */
+  fournisseur?: "kkiapay" | "paystack";
   onChange: (moyen: MoyenPaiement) => void;
 }) {
   return (
@@ -28,7 +32,11 @@ export function ChoixPaiement({
       <GroupeChoix legende="Moyen de paiement">
         <ChoixRadio
           checked={moyen === "ONLINE"}
-          detail={DETAIL_PAIEMENT_EN_LIGNE}
+          detail={
+            fournisseur === "paystack"
+              ? DETAIL_PAIEMENT_EN_LIGNE_PAYSTACK
+              : DETAIL_PAIEMENT_EN_LIGNE
+          }
           id="paiement-en-ligne"
           label="Payer en ligne"
           name="moyen-paiement"
