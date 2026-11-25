@@ -11,7 +11,12 @@ export interface ITauxFraisPaiement {
   carte: number;
 }
 
-/** Frais au franc supérieur, calculés en entiers (même règle que le serveur). */
+/**
+ * Frais ajoutés au montant, calculés en entiers (même règle que le serveur).
+ * Paystack prend son pourcentage sur le total débité : le client paie
+ * commande / (1 − taux), au franc supérieur, pour que le restaurant reçoive
+ * au moins la commande.
+ */
 export function fraisPaiement(montant: number, tauxPourCent: number): number {
   const m = Math.round(montant);
 
@@ -19,7 +24,10 @@ export function fraisPaiement(montant: number, tauxPourCent: number): number {
   if (!Number.isFinite(tauxPourCent) || tauxPourCent <= 0) return 0;
   const centiemes = Math.round(tauxPourCent * 100);
 
-  return Math.floor((m * centiemes + 9_999) / 10_000);
+  if (centiemes >= 10_000) return 0;
+  const reste = 10_000 - centiemes;
+
+  return Math.floor((m * 10_000 + reste - 1) / reste) - m;
 }
 
 export function tauxDuMoyen(
