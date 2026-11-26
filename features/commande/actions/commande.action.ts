@@ -929,10 +929,10 @@ export async function creerCommandeAction(c: ICreationCommande): Promise<
           }),
         }
       : {}),
-    // À la livraison seulement pour une livraison (le serveur refuserait
-    // sinon) ; toute autre valeur reçue vaut paiement en ligne.
-    payment_method:
-      c.paiement === "OFFLINE" && c.mode === "DELIVERY" ? "OFFLINE" : "ONLINE",
+    // À la réception (au livreur, ou au restaurant pour un retrait) quand le
+    // client l'a choisi : le serveur contrôle que le back office le permet
+    // pour ce mode. Toute autre valeur reçue vaut paiement en ligne.
+    payment_method: c.paiement === "OFFLINE" ? "OFFLINE" : "ONLINE",
     date: c.heureRetrait ?? new Date().toISOString(),
     ...(c.code ? { code_promo: c.code } : {}),
     ...(points > 0 ? { points } : {}),

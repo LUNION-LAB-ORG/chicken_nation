@@ -3,7 +3,12 @@ import type { ICompteClient } from "../utils/suivi.utils";
 import type { ReactNode } from "react";
 
 import { telephoneLisible } from "../utils/panier.utils";
-import { aConfirmer, aPayer, aPayerALaLivraison } from "../utils/statut.utils";
+import {
+  aConfirmer,
+  aPayer,
+  aPayerALaLivraison,
+  aPayerAuRestaurant,
+} from "../utils/statut.utils";
 import {
   dateCommande,
   estServie,
@@ -146,7 +151,11 @@ export function CarteCommande({
         ) : null}
         {lieu.court} · {lieu.detail} ·{" "}
         <strong className="text-encre tabular-nums">{fcfa(c.amount)}</strong>
-        {aPayerALaLivraison(c) ? " · à payer à la livraison" : null}
+        {aPayerALaLivraison(c)
+          ? " · à payer à la livraison"
+          : aPayerAuRestaurant(c)
+            ? " · à payer au restaurant"
+            : null}
         {points >= 1
           ? ` · +${nombre(points)}${INSECABLE}point${points >= 2 ? "s" : ""}`
           : null}

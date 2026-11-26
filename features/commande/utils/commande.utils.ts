@@ -121,6 +121,7 @@ export function versCommande(o: Brut): ICommande {
     // Lus pour reconnaître une commande du site à confirmer (statut.utils).
     canal: texte(o.channel),
     auto: typeof o.auto === "boolean" ? o.auto : null,
+    repereAConfirmer: o.a_confirmer === true,
     restaurant: r
       ? {
           id: String(r.id),

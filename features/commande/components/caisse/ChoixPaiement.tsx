@@ -1,30 +1,42 @@
 "use client";
 
-import type { MoyenPaiement } from "../../types/commande.types";
+import type {
+  ModeCommande,
+  MoyenPaiement,
+  ParcoursReception,
+} from "../../types/commande.types";
 
 import {
   DETAIL_PAIEMENT_EN_LIGNE,
   DETAIL_PAIEMENT_EN_LIGNE_PAYSTACK,
-  DETAIL_PAIEMENT_LIVRAISON,
   TEXTE_PAIEMENT_EN_LIGNE,
-  TEXTE_PAIEMENT_LIVRAISON,
+  detailPaiementReception,
+  libellePaiementReception,
+  textePaiementReception,
 } from "./textes-caisse";
 
 import { ChoixRadio, GroupeChoix } from "@/components/site/Choix";
 
 /**
- * Choix du moyen de paiement à l'étape 5, montré seulement pour une livraison
- * quand le serveur propose le paiement à la livraison : en ligne (KKiaPay),
- * ou au livreur. La phrase dessous dit ce qui se passe ensuite.
+ * Choix du moyen de paiement à l'étape 5, montré quand le back office permet
+ * les deux pour le mode : en ligne, ou à la réception (au livreur pour une
+ * livraison, au restaurant pour un retrait). La phrase dessous dit ce qui se
+ * passe ensuite.
  */
 export function ChoixPaiement({
   moyen,
   fournisseur,
+  mode = "DELIVERY",
+  reception = "APRES_CONFIRMATION",
   onChange,
 }: {
   moyen: MoyenPaiement;
   /** Prestataire du paiement en ligne (Paystack ne prend pas Moov Money). */
   fournisseur?: "kkiapay" | "paystack";
+  /** Livraison (défaut) ou retrait : dit où le client paie. */
+  mode?: ModeCommande;
+  /** Directe au restaurant, ou après l'appel du centre d'appels (défaut). */
+  reception?: ParcoursReception;
   onChange: (moyen: MoyenPaiement) => void;
 }) {
   return (
@@ -45,9 +57,9 @@ export function ChoixPaiement({
         />
         <ChoixRadio
           checked={moyen === "OFFLINE"}
-          detail={DETAIL_PAIEMENT_LIVRAISON}
+          detail={detailPaiementReception(mode)}
           id="paiement-livraison"
-          label="Payer à la livraison"
+          label={libellePaiementReception(mode)}
           name="moyen-paiement"
           value="OFFLINE"
           onChange={() => onChange("OFFLINE")}
@@ -55,7 +67,7 @@ export function ChoixPaiement({
       </GroupeChoix>
       <p className="text-[13px] leading-[1.45] text-encre-doux">
         {moyen === "OFFLINE"
-          ? TEXTE_PAIEMENT_LIVRAISON
+          ? textePaiementReception(mode, reception)
           : TEXTE_PAIEMENT_EN_LIGNE}
       </p>
     </div>

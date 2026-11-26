@@ -260,7 +260,7 @@ describe("avantages en mémoire", () => {
 });
 
 describe("moyen de paiement en mémoire", () => {
-  it("en ligne par défaut ; à la livraison seulement en livraison", () => {
+  it("en ligne par défaut ; à la réception quand le client le choisit", () => {
     const s = createStore();
 
     expect(s.get(moyenPaiementAtom)).toBe("ONLINE");
@@ -276,16 +276,24 @@ describe("moyen de paiement en mémoire", () => {
     expect(s.get(moyenPaiementAtom)).toBe("ONLINE");
   });
 
-  it("passer en retrait le ramène en ligne, et il y reste au retour en livraison", () => {
+  it("changer de mode le ramène en ligne : « à la livraison » et « au restaurant » ne sont pas le même choix", () => {
     const s = createStore();
 
     s.set(moyenPaiementAtom, "OFFLINE");
     s.set(modeAtom, "PICKUP");
     expect(s.get(moyenPaiementAtom)).toBe("ONLINE");
-    // En retrait, « à la livraison » ne s'écrit pas.
+    // En retrait, « au restaurant » s'écrit (26/11) : la caisse ne le
+    // retient que si le back office le permet (moyenPaiementRetenu).
     s.set(moyenPaiementAtom, "OFFLINE");
-    expect(s.get(moyenPaiementAtom)).toBe("ONLINE");
+    expect(s.get(moyenPaiementAtom)).toBe("OFFLINE");
     s.set(modeAtom, "DELIVERY");
+    expect(s.get(moyenPaiementAtom)).toBe("ONLINE");
+    // Le même mode choisi de nouveau : le choix reste.
+    s.set(moyenPaiementAtom, "OFFLINE");
+    s.set(modeAtom, "DELIVERY");
+    expect(s.get(moyenPaiementAtom)).toBe("OFFLINE");
+    // Valeur inconnue : en ligne.
+    s.set(moyenPaiementAtom, "CASH");
     expect(s.get(moyenPaiementAtom)).toBe("ONLINE");
   });
 

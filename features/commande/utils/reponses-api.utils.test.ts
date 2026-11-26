@@ -289,11 +289,21 @@ describe("conditions de la commande", () => {
     grille_frais_appliquee: false,
   };
 
+  // Serveur d'avant le 26/11 : les deux modes proposés, payés en ligne.
+  const ANCIENS_MODES = {
+    modes: {
+      DELIVERY: { actif: true, paiement: "EN_LIGNE", message: null },
+      PICKUP: { actif: true, paiement: "EN_LIGNE", message: null },
+    },
+    reception: "APRES_CONFIRMATION",
+  };
+
   it("grille montrée seulement si elle s'applique", () => {
     expect(versConditionsCommande(API)).toEqual({
       tauxFraisService: 0.01,
       grille: null,
       paiementLivraison: false,
+      ...ANCIENS_MODES,
     });
     expect(
       versConditionsCommande({ ...API, grille_frais_appliquee: true }).grille,
@@ -309,6 +319,7 @@ describe("conditions de la commande", () => {
       tauxFraisService: null,
       grille: null,
       paiementLivraison: false,
+      ...ANCIENS_MODES,
     });
     expect(
       versConditionsCommande({
@@ -320,6 +331,7 @@ describe("conditions de la commande", () => {
       tauxFraisService: null,
       grille: null,
       paiementLivraison: false,
+      ...ANCIENS_MODES,
     });
     expect(
       versConditionsCommande({
@@ -353,6 +365,79 @@ describe("conditions de la commande", () => {
         versConditionsCommande({ ...API, paiement_livraison: abime })
           .paiementLivraison,
       ).toBe(false);
+  });
+
+  // 26/11, même réglage que l'application : `types` et `reception`.
+  it("réglages par mode : lus tels que le serveur les publie", () => {
+    const lu = versConditionsCommande({
+      ...API,
+      paiement_livraison: { disponible: true },
+      types: {
+        DELIVERY: {
+          actif: false,
+          paiement: "LES_DEUX",
+          message: " Livraison suspendue ce soir. ",
+        },
+        PICKUP: { actif: true, paiement: "A_LA_RECEPTION", message: null },
+        // Sur place : l'application seulement, le site ne le lit pas.
+        TABLE: { actif: true, paiement: "EN_LIGNE", message: null },
+      },
+      reception: "DIRECTE",
+    });
+
+    expect(lu.modes).toEqual({
+      DELIVERY: {
+        actif: false,
+        paiement: "LES_DEUX",
+        message: "Livraison suspendue ce soir.",
+      },
+      PICKUP: { actif: true, paiement: "A_LA_RECEPTION", message: null },
+    });
+    expect(lu.reception).toBe("DIRECTE");
+  });
+
+  it("serveur plus ancien : le paiement à la livraison annoncé devient « les deux » pour la livraison", () => {
+    const lu = versConditionsCommande({
+      ...API,
+      paiement_livraison: { disponible: true },
+    });
+
+    expect(lu.modes.DELIVERY).toEqual({
+      actif: true,
+      paiement: "LES_DEUX",
+      message: null,
+    });
+    expect(lu.modes.PICKUP).toEqual({
+      actif: true,
+      paiement: "EN_LIGNE",
+      message: null,
+    });
+    expect(lu.reception).toBe("APRES_CONFIRMATION");
+  });
+
+  it("réglages illisibles : ce que le site faisait avant, jamais un mode fermé par erreur", () => {
+    for (const types of [
+      null,
+      "x",
+      [],
+      {},
+      { DELIVERY: { actif: true, paiement: "LES_DEUX" } },
+      {
+        DELIVERY: { actif: "1", paiement: "LES_DEUX" },
+        PICKUP: { actif: true, paiement: "EN_LIGNE" },
+      },
+      {
+        DELIVERY: { actif: true, paiement: "ESPECES" },
+        PICKUP: { actif: true, paiement: "EN_LIGNE" },
+      },
+    ])
+      expect(versConditionsCommande({ ...API, types }).modes).toEqual(
+        ANCIENS_MODES.modes,
+      );
+    for (const reception of [null, "", "directe", 1, {}])
+      expect(versConditionsCommande({ ...API, reception }).reception).toBe(
+        "APRES_CONFIRMATION",
+      );
   });
 
   it("frais de service : arrondis à la dizaine supérieure, comme le serveur", () => {

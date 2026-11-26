@@ -7,6 +7,8 @@ import {
   aConfirmer,
   aPayer,
   aPayerALaLivraison,
+  aPayerALaReception,
+  aPayerAuRestaurant,
   libelleStatut,
 } from "./statut.utils";
 import {
@@ -193,6 +195,19 @@ describe("paiement à la livraison", () => {
     expect(aConfirmer({ ...A_CONFIRMER, canal: "APP" })).toBe(false);
     expect(aConfirmer({ ...A_CONFIRMER, canal: null })).toBe(false);
     expect(aConfirmer({ ...A_CONFIRMER, canal: undefined })).toBe(false);
+    // 26/11 : une commande de l'application avec le repère du serveur attend
+    // l'appel aussi (réglage « après confirmation »).
+    expect(
+      aConfirmer({ ...A_CONFIRMER, canal: "APP", repereAConfirmer: true }),
+    ).toBe(true);
+    expect(
+      aConfirmer({ ...A_CONFIRMER, canal: "APP", repereAConfirmer: false }),
+    ).toBe(false);
+    // Le repère lu sur la commande du serveur.
+    expect(versCommande({ id: "c1", a_confirmer: true }).repereAConfirmer).toBe(
+      true,
+    );
+    expect(versCommande({ id: "c1" }).repereAConfirmer).toBe(false);
     // Reprise ou saisie au centre d'appels (« Manuel »).
     expect(aConfirmer({ ...A_CONFIRMER, auto: false })).toBe(false);
     expect(aConfirmer({ ...A_CONFIRMER, auto: null })).toBe(false);
@@ -232,6 +247,26 @@ describe("paiement à la livraison", () => {
     expect(aPayerALaLivraison({ ...A_CONFIRMER, canal: "APP" })).toBe(true);
     // « Payer » reste réservé au paiement en ligne.
     expect(aPayer(A_CONFIRMER)).toBe(false);
+  });
+
+  // 26/11 : le back office peut permettre de payer un retrait au restaurant.
+  it("retrait à payer au restaurant jusqu'à la remise ; à la réception : au livreur ou au restaurant", () => {
+    const retrait = { ...A_CONFIRMER, type: "PICKUP" };
+
+    for (const status of ["PENDING", "ACCEPTED", "IN_PROGRESS", "READY"]) {
+      expect(aPayerAuRestaurant({ ...retrait, status })).toBe(true);
+      expect(aPayerALaReception({ ...retrait, status })).toBe(true);
+    }
+    expect(aPayerAuRestaurant({ ...retrait, status: "COMPLETED" })).toBe(false);
+    expect(aPayerAuRestaurant({ ...retrait, paied: true })).toBe(false);
+    expect(aPayerAuRestaurant({ ...retrait, payment_method: "ONLINE" })).toBe(
+      false,
+    );
+    // Une livraison se paie au livreur, pas au restaurant.
+    expect(aPayerAuRestaurant(A_CONFIRMER)).toBe(false);
+    expect(aPayerALaReception(A_CONFIRMER)).toBe(true);
+    // Sur place, depuis l'application : ni l'un ni l'autre sur le site.
+    expect(aPayerALaReception({ ...A_CONFIRMER, type: "TABLE" })).toBe(false);
   });
 
   it("libellé « À confirmer » ; « En attente » ailleurs, inchangé", () => {

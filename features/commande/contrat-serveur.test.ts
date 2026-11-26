@@ -81,6 +81,19 @@ const CONDITIONS = {
   ],
   grille_frais_appliquee: true,
   paiement_livraison: { disponible: true },
+  // 26/11, même réglage que l'application (copie de la réponse du serveur,
+  // backend/src/modules/order/contrat-paiement-livraison.spec.ts).
+  types: {
+    DELIVERY: { actif: true, paiement: "LES_DEUX", message: null },
+    PICKUP: { actif: true, paiement: "EN_LIGNE", message: null },
+    TABLE: {
+      actif: false,
+      paiement: "EN_LIGNE",
+      message:
+        "La commande sur place n'est pas proposée pour le moment. Choisissez un autre mode de réception.",
+    },
+  },
+  reception: "APRES_CONFIRMATION",
 };
 
 /** 409 de POST /orders/create-v2 : une commande à confirmer attend déjà. */
@@ -180,6 +193,27 @@ describe("contrat serveur : GET /orders/conditions-commande", () => {
     expect(conditions.paiementLivraison).toBe(true);
     expect(conditions.tauxFraisService).toBe(0.05);
     expect(appels[0].entetes.Authorization).toBeUndefined();
+    // Réglages par mode et parcours (26/11) : le site ne lit pas « sur place ».
+    expect(conditions.modes).toEqual({
+      DELIVERY: { actif: true, paiement: "LES_DEUX", message: null },
+      PICKUP: { actif: true, paiement: "EN_LIGNE", message: null },
+    });
+    expect(conditions.reception).toBe("APRES_CONFIRMATION");
+  });
+
+  it("serveur d'avant le 26/11 (ni `types` ni `reception`) : le site fait comme avant", async () => {
+    const ancien = Object.fromEntries(
+      Object.entries(CONDITIONS).filter(
+        ([cle]) => cle !== "types" && cle !== "reception",
+      ),
+    );
+
+    routes["GET /orders/conditions-commande"] = { corps: ancien };
+    const conditions = await lireConditionsCommandeAction();
+
+    expect(conditions.modes.DELIVERY.paiement).toBe("LES_DEUX");
+    expect(conditions.modes.PICKUP.paiement).toBe("EN_LIGNE");
+    expect(conditions.reception).toBe("APRES_CONFIRMATION");
   });
 
   it("réglage à « 0 » : `disponible: false`, option cachée", async () => {
@@ -227,7 +261,7 @@ describe("contrat serveur : POST /orders/create-v2", () => {
     );
   });
 
-  it("en ligne (choix par défaut) et retrait : toujours ONLINE", async () => {
+  it("en ligne par défaut ; retrait payé au restaurant (26/11) : OFFLINE, le serveur contrôle le réglage", async () => {
     creation(201, { id: ID, reference: "R", amount: 1 });
     await creerCommandeAction({ mode: "DELIVERY", lignes: [ligne], adresse });
     expect(envoi().corps.payment_method).toBe("ONLINE");
@@ -237,11 +271,31 @@ describe("contrat serveur : POST /orders/create-v2", () => {
       mode: "PICKUP",
       lignes: [ligne],
       restaurantId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      paiement: "OFFLINE",
     });
     expect(envoi().corps).toEqual(
       expect.objectContaining({ type: "PICKUP", payment_method: "ONLINE" }),
     );
+
+    appels.length = 0;
+    await creerCommandeAction({
+      mode: "PICKUP",
+      lignes: [ligne],
+      restaurantId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      paiement: "OFFLINE",
+    });
+    expect(envoi().corps).toEqual(
+      expect.objectContaining({ type: "PICKUP", payment_method: "OFFLINE" }),
+    );
+
+    // Toute autre valeur reçue : en ligne.
+    appels.length = 0;
+    await creerCommandeAction({
+      mode: "DELIVERY",
+      lignes: [ligne],
+      adresse,
+      paiement: "CASH" as never,
+    });
+    expect(envoi().corps.payment_method).toBe("ONLINE");
   });
 
   it("409 et 400 du serveur : leur message, tel quel, et le statut", async () => {

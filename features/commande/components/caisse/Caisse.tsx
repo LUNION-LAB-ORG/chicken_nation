@@ -62,6 +62,7 @@ import {
 import {
   etapeAccessible,
   etapeMaximale,
+  modeOuvert,
   moyenPaiementRetenu,
   obstacleLivraison,
   panierDeLaCommande,
@@ -417,11 +418,32 @@ export function Caisse({
     return () => clearTimeout(minuteur);
   }, [monte]);
 
-  // Livraison coupée au back office : on passe en retrait.
+  // Modes ouverts : réglage des types (26/11, même réglage que
+  // l'application), et pour la livraison la coupure temporaire du back office.
+  const livraisonOuverte = modeOuvert(
+    "DELIVERY",
+    conditions.modes,
+    livraison.disponible,
+  );
+  const retraitOuvert = modeOuvert("PICKUP", conditions.modes, true);
+  // Ce que l'étape affiche : la coupure, sinon le message du type retiré.
+  const livraisonVue: ILivraisonDisponible = livraisonOuverte
+    ? livraison
+    : {
+        disponible: false,
+        message: livraison.disponible
+          ? conditions.modes.DELIVERY.message
+          : livraison.message,
+      };
+
+  // Mode fermé au back office : on passe à l'autre, s'il est ouvert.
   useEffect(() => {
-    if (monte && !livraison.disponible && mode === "DELIVERY")
+    if (!monte) return;
+    if (!livraisonOuverte && retraitOuvert && mode === "DELIVERY")
       setMode("PICKUP");
-  }, [monte, mode, livraison.disponible]);
+    if (!retraitOuvert && livraisonOuverte && mode === "PICKUP")
+      setMode("DELIVERY");
+  }, [monte, mode, livraisonOuverte, retraitOuvert]);
 
   // ── Compte, points et cadeaux ──────────────────────────────────────────
 
@@ -629,7 +651,7 @@ export function Caisse({
   // lignes : plat tel qu'enregistré, supplément passé par joli().
   const nomsAlerte = nomsHorsMode(lignes, mode);
   const basculePossible =
-    (autreMode === "PICKUP" || livraison.disponible) &&
+    (autreMode === "PICKUP" ? retraitOuvert : livraisonOuverte) &&
     articlesHorsMode(lignes, autreMode).length === 0;
 
   const restaurantsVue: IRetraitVue[] = restaurants.map((r) => ({
@@ -654,14 +676,15 @@ export function Caisse({
   const obstacle3 =
     mode === "DELIVERY" &&
     adresse &&
-    livraison.disponible &&
+    livraisonOuverte &&
     !horsMode.length &&
     calcul.cle === cleAdresse &&
     calcul.erreur
       ? calcul.erreur
       : obstacleLivraison({
           mode,
-          livraisonOuverte: livraison.disponible,
+          livraisonOuverte,
+          retraitOuvert,
           adresse,
           fraisConnus,
           horsMode,
@@ -726,18 +749,14 @@ export function Caisse({
 
   // ── Moyen de paiement ──────────────────────────────────────────────────
 
-  // À la livraison : livraison seulement, et si le serveur le propose.
-  const paiementLivraisonPropose =
-    mode === "DELIVERY" && conditions.paiementLivraison;
-  const moyen = moyenPaiementRetenu(
-    moyenChoisi,
-    mode,
-    conditions.paiementLivraison,
-  );
+  // Ce que le back office permet pour ce mode (26/11) : en ligne, à la
+  // réception (au livreur, au restaurant), ou les deux.
+  const paiementDuMode = conditions.modes[mode].paiement;
+  const moyen = moyenPaiementRetenu(moyenChoisi, paiementDuMode);
 
-  // Option plus proposée : le choix repasse en ligne.
+  // Choix qui n'est pas proposé pour ce mode : le moyen retenu le remplace.
   useEffect(() => {
-    if (monte && moyen !== moyenChoisi) setMoyen("ONLINE");
+    if (monte && moyen !== moyenChoisi) setMoyen(moyen);
   }, [monte, moyen, moyenChoisi]);
 
   // ── Totaux ─────────────────────────────────────────────────────────────
@@ -1316,11 +1335,12 @@ export function Caisse({
         erreurRestaurants={erreurRestaurants}
         grille={conditions.grille}
         heure={heure}
-        livraison={livraison}
+        livraison={livraisonVue}
         mode={mode}
         pied={continuer(3)}
         restaurantId={restaurantId}
         restaurants={restaurantsVue}
+        retraitOuvert={retraitOuvert}
         toutesFermees={toutesFermees}
         onAdresse={(a) => {
           setAdresse(a);
@@ -1416,10 +1436,11 @@ export function Caisse({
         aCommander={aCommander}
         client={client}
         creation={creation}
+        paiement={paiementDuMode}
         pied={(bouton, pleineLargeur) => pied(5, bouton, pleineLargeur)}
         pointsRetenus={retenus}
         pretAPayer={!revalidation && !calculFrais}
-        propose={paiementLivraisonPropose}
+        reception={conditions.reception}
         remiseDesPoints={remiseDesPoints}
         resume={resume}
         totalEstime={totalEstime}

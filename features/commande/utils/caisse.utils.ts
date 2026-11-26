@@ -1,9 +1,11 @@
 import type {
   IAdresseLivraison,
+  IConditionsCommande,
   ICreationCommande,
   ILignePanier,
   ModeCommande,
   MoyenPaiement,
+  PaiementMode,
 } from "../types/commande.types";
 
 import { signaturePanier } from "./panier.utils";
@@ -45,8 +47,10 @@ export interface IRetraitEvalue {
 
 export interface IEtatLivraison {
   mode: ModeCommande;
-  /** Livraison ouverte (réglage « delivery.app_disabled » du back office). */
+  /** Livraison ouverte (réglage « delivery.app_disabled » du back office, et type proposé). */
   livraisonOuverte: boolean;
+  /** Retrait proposé (réglage du type, 26/11). Absent : proposé, comme avant. */
+  retraitOuvert?: boolean;
   adresse: IAdresseLivraison | null;
   /** Frais connus pour cette adresse : calcul fini et sans erreur. */
   fraisConnus: boolean;
@@ -64,6 +68,9 @@ export interface IEtatLivraison {
  * le serveur refuserait la commande sinon.
  */
 export function obstacleLivraison(e: IEtatLivraison): string | null {
+  // Ni livraison ni retrait : rien à choisir.
+  if (!e.livraisonOuverte && e.retraitOuvert === false)
+    return "La commande en ligne est momentanément indisponible.";
   if (e.mode === "DELIVERY") {
     if (!e.livraisonOuverte)
       return `La livraison est momentanément indisponible${INSECABLE}: passez en retrait.`;
@@ -76,6 +83,8 @@ export function obstacleLivraison(e: IEtatLivraison): string | null {
 
     return null;
   }
+  if (e.retraitOuvert === false)
+    return `Le retrait est momentanément indisponible${INSECABLE}: passez en livraison.`;
   if (e.horsMode.length)
     return "Passez en livraison ou retirez les articles vendus en livraison uniquement.";
   if (!e.retrait) return "Choisissez un restaurant ouvert pour continuer.";
@@ -138,18 +147,30 @@ export function etapeAccessible(demandee: number, e: IEtatCaisse): EtapeCaisse {
 // ── Moyen de paiement ─────────────────────────────────────────────────────
 
 /**
- * Moyen de paiement envoyé au serveur : à la livraison seulement s'il est
- * choisi, pour une livraison, et proposé par le serveur
- * (`conditions.paiementLivraison`). Tout le reste se paie en ligne.
+ * Moyen de paiement envoyé au serveur, selon ce que le back office permet
+ * pour le mode (`conditions.modes[mode].paiement`, 26/11) : en ligne
+ * seulement, à la réception seulement (au livreur ou au restaurant), ou les
+ * deux, et alors le choix du client, en ligne par défaut.
  */
 export function moyenPaiementRetenu(
   choisi: MoyenPaiement | null | undefined,
-  mode: ModeCommande,
-  propose: boolean,
+  paiement: PaiementMode,
 ): MoyenPaiement {
-  return choisi === "OFFLINE" && mode === "DELIVERY" && propose
-    ? "OFFLINE"
-    : "ONLINE";
+  if (paiement === "A_LA_RECEPTION") return "OFFLINE";
+
+  return choisi === "OFFLINE" && paiement === "LES_DEUX" ? "OFFLINE" : "ONLINE";
+}
+
+/**
+ * Un mode est-il ouvert ? Le réglage du mode (26/11), et pour la livraison
+ * la coupure temporaire du back office (`delivery.app_disabled`).
+ */
+export function modeOuvert(
+  mode: ModeCommande,
+  modes: IConditionsCommande["modes"],
+  livraisonDisponible: boolean,
+): boolean {
+  return modes[mode].actif && (mode !== "DELIVERY" || livraisonDisponible);
 }
 
 // ── Commande créée, pas encore payée ──────────────────────────────────────
@@ -188,9 +209,7 @@ export function signatureCommande(c: ICreationCommande): string {
     code: c.code ?? null,
     points: c.points ?? 0,
     cadeaux,
-    ...(moyenPaiementRetenu(c.paiement, c.mode, true) === "OFFLINE"
-      ? { paiement: "OFFLINE" }
-      : {}),
+    ...(c.paiement === "OFFLINE" ? { paiement: "OFFLINE" } : {}),
   });
 }
 

@@ -2,7 +2,7 @@ import type { ICommande } from "../types/commande.types";
 
 /** Champs qui disent si une commande du site attend l'appel du centre d'appels. */
 type EtatConfirmation = Pick<ICommande, "status" | "paied" | "payment_method"> &
-  Partial<Pick<ICommande, "canal" | "auto">>;
+  Partial<Pick<ICommande, "canal" | "auto" | "repereAConfirmer">>;
 
 /**
  * Libellés repris de l'application (app/src/features/orders/utils/order.utils.tsx),
@@ -84,7 +84,9 @@ export const aConfirmer = (c: EtatConfirmation) =>
   c.payment_method === "OFFLINE" &&
   !c.paied &&
   c.status === "PENDING" &&
-  c.canal === "WEB" &&
+  // Du site, comme avant, ou avec le repère du serveur (26/11, application
+  // comprise, quand le réglage demande une confirmation).
+  (c.canal === "WEB" || c.repereAConfirmer === true) &&
   c.auto === true;
 
 /** Statuts où une commande livrée n'a pas encore été remise au client. */
@@ -110,3 +112,20 @@ export const aPayerALaLivraison = (
   !c.paied &&
   c.type === "DELIVERY" &&
   AVANT_REMISE.includes(c.status);
+
+/**
+ * Retrait à payer au restaurant, pas encore remis (26/11 : le back office
+ * peut le permettre). Jamais une commande sur place de l'application.
+ */
+export const aPayerAuRestaurant = (
+  c: Pick<ICommande, "status" | "paied" | "payment_method" | "type">,
+) =>
+  c.payment_method === "OFFLINE" &&
+  !c.paied &&
+  c.type === "PICKUP" &&
+  AVANT_REMISE.includes(c.status);
+
+/** À payer à la réception : au livreur, ou au restaurant. */
+export const aPayerALaReception = (
+  c: Pick<ICommande, "status" | "paied" | "payment_method" | "type">,
+) => aPayerALaLivraison(c) || aPayerAuRestaurant(c);

@@ -187,6 +187,12 @@ export interface ICommande {
    */
   auto?: boolean | null;
   /**
+   * Repère « à confirmer » du serveur (26/11) : posé à la création quand le
+   * réglage demande l'appel du centre d'appels, application comprise. Absent
+   * d'un serveur plus ancien.
+   */
+  repereAConfirmer?: boolean;
+  /**
    * Restaurant de la commande, SANS son numéro : le seul numéro affiché par le
    * site est le 27 21 71 21 30 (retouche 6). Le numéro reçu de l'API est
    * écarté à la lecture.
@@ -379,11 +385,39 @@ export interface IConditionsCommande {
    * (version plus ancienne) : l'option reste cachée.
    */
   paiementLivraison: boolean;
+  /**
+   * Réglages par mode (26/11, même réglage que l'application) : le mode
+   * est-il proposé, et comment se paie-t-il. Serveur plus ancien : les deux
+   * modes proposés, en ligne, plus le paiement à la livraison s'il l'annonce.
+   */
+  modes: Record<ModeCommande, IReglageMode>;
+  /**
+   * Ce que devient une commande à payer à la réception : directe au
+   * restaurant, ou après l'appel du centre d'appels (défaut, et serveur plus
+   * ancien).
+   */
+  reception: ParcoursReception;
 }
 
+/** Moyens de paiement permis pour un mode (réglage du back office). */
+export type PaiementMode = "EN_LIGNE" | "A_LA_RECEPTION" | "LES_DEUX";
+
+/** Réglage d'un mode de commande. */
+export interface IReglageMode {
+  /** Le mode est proposé. */
+  actif: boolean;
+  paiement: PaiementMode;
+  /** Pourquoi le mode n'est pas proposé (affiché tel quel), ou null. */
+  message: string | null;
+}
+
+/** Parcours d'une commande à payer à la réception. */
+export type ParcoursReception = "DIRECTE" | "APRES_CONFIRMATION";
+
 /**
- * Moyen de paiement choisi à l'étape Paiement : en ligne (KKiaPay) ou à la
- * livraison (espèces ou Mobile Money remis au livreur, livraison seulement).
+ * Moyen de paiement choisi à l'étape Paiement : en ligne, ou à la réception
+ * (au livreur pour une livraison, au restaurant pour un retrait), selon ce
+ * que le back office permet pour le mode.
  */
 export type MoyenPaiement = "ONLINE" | "OFFLINE";
 

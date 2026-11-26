@@ -309,6 +309,48 @@ describe("SuiviCommande", () => {
     );
   });
 
+  // 26/11, même réglage que l'application : la commande peut partir
+  // directement au restaurant, et un retrait peut se payer au restaurant.
+  it("à payer à la livraison, partie directement au restaurant : confirmée, sans « Modifier », jamais « vous appelle »", () => {
+    const directe = {
+      ...A_CONFIRMER,
+      status: "ACCEPTED",
+      heures: { ...A_CONFIRMER.heures, accepted_at: "2026-10-19T08:16:07Z" },
+    };
+    const t = texte(suivi(directe));
+
+    expect(t).toContain("Confirmée");
+    expect(t).toContain("16 870 FCFA · à payer à la livraison");
+    expect(t).toContain("Paiement à la livraison");
+    expect(t).not.toContain("À confirmer");
+    expect(t).not.toContain("Modifier ma commande");
+    expect(t).not.toContain("vous appelle");
+  });
+
+  it("retrait à payer au restaurant : dit « au restaurant », jamais « au livreur »", () => {
+    const retrait = { ...A_CONFIRMER, type: "PICKUP" };
+    const t = texte(suivi(retrait));
+
+    expect(t).toContain("16 870 FCFA · à payer au restaurant");
+    expect(t).toContain(
+      "Paiement au restaurant Vous paierez 16 870 FCFA au restaurant, au moment du retrait.",
+    );
+    expect(t).not.toContain("au livreur");
+    expect(t).not.toContain("à payer à la livraison");
+    // À confirmer comme une livraison : « Modifier » reste possible.
+    expect(t).toContain("À confirmer");
+    expect(t).toContain("Modifier ma commande");
+  });
+
+  it("commande de l'application avec le repère du serveur : « À confirmer » sur le site aussi", () => {
+    const appli = { ...A_CONFIRMER, canal: "APP", repereAConfirmer: true };
+
+    expect(texte(suivi(appli))).toContain("À confirmer");
+    expect(texte(suivi({ ...appli, repereAConfirmer: false }))).not.toContain(
+      "À confirmer",
+    );
+  });
+
   it("livrée : « Commande terminée », « Recommander », plus de code", () => {
     const t = texte(suivi(LIVREE));
 

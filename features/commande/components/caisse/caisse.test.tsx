@@ -28,6 +28,7 @@ import {
   obstaclePanier,
   problemesSansMode,
   reglesPoints,
+  textePaiementReception,
   textePlafond,
   textePreparation,
 } from "./textes-caisse";
@@ -526,12 +527,15 @@ describe("étape Paiement : en ligne ou à la livraison", () => {
     cadeaux: [],
     ...x,
   });
-  const etape = ({ propose = true, ...x } = {}) =>
+  // `permis` : ce que le back office permet pour le mode (26/11) ;
+  // `paiement`, dans le reste, est le moyen choisi par le client.
+  const etape = ({ permis = "LES_DEUX", reception, ...x } = {}) =>
     renderToStaticMarkup(
       <EtapePaiement
         aCommander={[ligne()]}
         client={CLIENT}
         creation={creation(x)}
+        paiement={permis}
         pied={(bouton, pleineLargeur) => (
           <PiedEtape
             libelleTotal="Total"
@@ -543,7 +547,7 @@ describe("étape Paiement : en ligne ou à la livraison", () => {
         )}
         pointsRetenus={0}
         pretAPayer={true}
-        propose={propose}
+        reception={reception}
         remiseDesPoints={0}
         resume={[]}
         totalEstime={13690}
@@ -604,10 +608,10 @@ describe("étape Paiement : en ligne ou à la livraison", () => {
   it("à la livraison, encore en calcul : bouton désactivé", () => {
     const html = renderToStaticMarkup(
       <EtapePaiement
-        propose
         aCommander={[ligne()]}
         client={CLIENT}
         creation={creation({ paiement: "OFFLINE" })}
+        paiement="LES_DEUX"
         pied={(b) => b}
         pointsRetenus={0}
         pretAPayer={false}
@@ -629,8 +633,8 @@ describe("étape Paiement : en ligne ou à la livraison", () => {
 
   it("option non proposée (retrait, serveur ancien, réglage coupé) : paiement en ligne seul", () => {
     for (const html of [
-      etape({ propose: false }),
-      etape({ propose: false, mode: "PICKUP", restaurantId: "r1" }),
+      etape({ permis: "EN_LIGNE" }),
+      etape({ permis: "EN_LIGNE", mode: "PICKUP", restaurantId: "r1" }),
     ]) {
       const t = texte(html);
 
@@ -642,6 +646,72 @@ describe("étape Paiement : en ligne ou à la livraison", () => {
       );
       sansInterdit(html);
     }
+  });
+
+  // 26/11, même réglage que l'application : le retrait peut se payer au
+  // restaurant, un mode peut ne se payer qu'à la réception, et la commande
+  // part directement au restaurant ou attend l'appel du centre d'appels.
+  it("retrait, les deux moyens : « Payer au restaurant », et ce qui se passe ensuite", () => {
+    const html = etape({
+      mode: "PICKUP",
+      restaurantId: "r1",
+      paiement: "OFFLINE",
+    });
+    const t = texte(html);
+
+    expect(html.match(/type="radio"/g)).toHaveLength(2);
+    expect(t).toContain(
+      "Payer au restaurant Au restaurant, au moment du retrait",
+    );
+    expect(t).not.toContain("Payer à la livraison");
+    expect(t).toContain(
+      "Notre équipe vous appelle pour confirmer la commande, puis elle part en cuisine. Les commandes payées au restaurant ne rapportent pas de points.",
+    );
+    sansInterdit(html);
+  });
+
+  it("commande directe au restaurant : le texte ne promet pas d'appel", () => {
+    const livraison = texte(
+      etape({ paiement: "OFFLINE", reception: "DIRECTE" }),
+    );
+
+    expect(livraison).not.toContain("vous appelle");
+    expect(livraison).toContain(
+      "La commande part en cuisine dès que vous la validez. Les commandes payées à la livraison ne rapportent pas de points.",
+    );
+    expect(textePaiementReception("PICKUP", "DIRECTE")).toBe(
+      "La commande part en cuisine dès que vous la validez. Les commandes payées au restaurant ne rapportent pas de points.",
+    );
+    // Le texte d'avant, mot pour mot, pour une livraison à confirmer.
+    expect(textePaiementReception("DELIVERY", "APRES_CONFIRMATION")).toBe(
+      "Notre équipe vous appelle pour confirmer la commande, puis elle part en cuisine. Les commandes payées à la livraison ne rapportent pas de points.",
+    );
+  });
+
+  it("à la réception seulement : aucun choix, le moyen est dit, bouton « Valider »", () => {
+    const html = etape({ permis: "A_LA_RECEPTION", paiement: "OFFLINE" });
+    const t = texte(html);
+    const b = bouton(html);
+
+    expect(html).not.toContain('type="radio"');
+    expect(t).toContain("Paiement à la livraison");
+    expect(t).toContain("En espèces ou par Mobile Money, au livreur");
+    expect(t).not.toContain("Paiement en ligne avec KKiaPay");
+    expect(b).not.toContain('disabled=""');
+    expect(b).toContain('aria-label="Valider ma commande"');
+
+    const retrait = texte(
+      etape({
+        permis: "A_LA_RECEPTION",
+        paiement: "OFFLINE",
+        mode: "PICKUP",
+        restaurantId: "r1",
+      }),
+    );
+
+    expect(retrait).toContain("Paiement au restaurant");
+    expect(retrait).toContain("Au restaurant, au moment du retrait");
+    sansInterdit(html);
   });
 
   it("textes du bouton et des points", () => {

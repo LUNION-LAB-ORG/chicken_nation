@@ -56,10 +56,13 @@ const MODES = [
 function ChoixMode({
   mode,
   livraisonOuverte,
+  retraitOuvert,
   onMode,
 }: {
   mode: ModeCommande;
   livraisonOuverte: boolean;
+  /** Retrait proposé (réglage du type, 26/11). */
+  retraitOuvert: boolean;
   onMode: (mode: ModeCommande) => void;
 }) {
   const id = useId();
@@ -69,7 +72,8 @@ function ChoixMode({
       <legend className="sr-only">Mode de commande</legend>
       <div className="grid grid-cols-2 gap-2.5">
         {MODES.map((m) => {
-          const desactive = m.valeur === "DELIVERY" && !livraisonOuverte;
+          const desactive =
+            m.valeur === "DELIVERY" ? !livraisonOuverte : !retraitOuvert;
 
           return (
             <div key={m.valeur} className="relative">
@@ -168,6 +172,7 @@ export function EtapeLivraisonRetrait({
   mode,
   onMode,
   livraison,
+  retraitOuvert = true,
   alerte,
   toutesFermees,
   adresse,
@@ -187,6 +192,8 @@ export function EtapeLivraisonRetrait({
   mode: ModeCommande;
   onMode: (mode: ModeCommande) => void;
   livraison: ILivraisonDisponible;
+  /** Retrait proposé (réglage du type au back office, 26/11). Absent : proposé. */
+  retraitOuvert?: boolean;
   /** Alerte de mode (AlerteMode), ou null. */
   alerte: ReactNode;
   /** Aucun restaurant ouvert en ce moment. */
@@ -218,6 +225,7 @@ export function EtapeLivraisonRetrait({
         <ChoixMode
           livraisonOuverte={livraison.disponible}
           mode={mode}
+          retraitOuvert={retraitOuvert}
           onMode={onMode}
         />
         {!livraison.disponible && livraison.message ? (

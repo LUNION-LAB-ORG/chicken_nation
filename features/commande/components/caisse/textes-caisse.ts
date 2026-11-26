@@ -3,6 +3,7 @@ import type {
   ILignePanier,
   ModeCommande,
   NiveauEpice,
+  ParcoursReception,
 } from "../../types/commande.types";
 
 import { problemesLigne } from "../../utils/panier.utils";
@@ -193,6 +194,45 @@ export const TEXTE_PAIEMENT_EN_LIGNE =
 /** Sous le choix « Payer à la livraison » : l'appel, puis aucun point gagné. */
 export const TEXTE_PAIEMENT_LIVRAISON =
   "Notre équipe vous appelle pour confirmer la commande, puis elle part en cuisine. Les commandes payées à la livraison ne rapportent pas de points.";
+
+// ── Paiement à la réception, selon le mode et le réglage (26/11) ──────────
+
+/** « Payer à la livraison » pour une livraison, « Payer au restaurant » pour un retrait. */
+export const libellePaiementReception = (mode: ModeCommande) =>
+  mode === "DELIVERY" ? "Payer à la livraison" : "Payer au restaurant";
+
+/** Titre du bloc quand c'est le seul moyen proposé. */
+export const titrePaiementReception = (mode: ModeCommande) =>
+  mode === "DELIVERY" ? "Paiement à la livraison" : "Paiement au restaurant";
+
+/** Où, et à qui, le client paie. */
+export const detailPaiementReception = (mode: ModeCommande) =>
+  mode === "DELIVERY"
+    ? DETAIL_PAIEMENT_LIVRAISON
+    : "Au restaurant, au moment du retrait";
+
+/** « à la livraison » ou « au restaurant », dans une phrase. */
+export const lieuPaiementReception = (mode: ModeCommande) =>
+  mode === "DELIVERY" ? "à la livraison" : "au restaurant";
+
+/**
+ * Sous le choix du paiement à la réception : ce qui se passe ensuite (l'appel
+ * du centre d'appels, ou le départ direct en cuisine, selon le réglage du
+ * back office), puis aucun point gagné.
+ */
+export function textePaiementReception(
+  mode: ModeCommande,
+  reception: ParcoursReception,
+): string {
+  if (mode === "DELIVERY" && reception === "APRES_CONFIRMATION")
+    return TEXTE_PAIEMENT_LIVRAISON;
+  const suite =
+    reception === "DIRECTE"
+      ? "La commande part en cuisine dès que vous la validez."
+      : "Notre équipe vous appelle pour confirmer la commande, puis elle part en cuisine.";
+
+  return `${suite} Les commandes payées ${lieuPaiementReception(mode)} ne rapportent pas de points.`;
+}
 
 /**
  * Bouton de l'étape 5 à la livraison : rien à payer ici, la commande est

@@ -7,6 +7,8 @@ import type {
   IDisponibilitePaiement,
   ILignePanier,
   MoyenPaiement,
+  PaiementMode,
+  ParcoursReception,
 } from "../../types/commande.types";
 import type { IEcartPoints } from "../../utils/memoire-navigateur.utils";
 import type { ReactNode } from "react";
@@ -51,10 +53,14 @@ import { ChoixMoyenEnLigne } from "./ChoixMoyenEnLigne";
 import { ChoixPaiement } from "./ChoixPaiement";
 import { classePanneau, ErreurEtape, TitreEtape } from "./EtapePanier";
 import {
+  detailPaiementReception,
   libelleValidation,
   lieuPaiementCommence,
+  lieuPaiementReception,
   MOYENS_EN_LIGNE,
   TEXTE_PAIEMENT_EN_LIGNE,
+  textePaiementReception,
+  titrePaiementReception,
 } from "./textes-caisse";
 
 import { Bouton } from "@/components/site/Bouton";
@@ -100,13 +106,14 @@ export interface ILigneResume {
  *  6. Points accordés plus faibles que l'estimation : le client le voit
  *     AVANT de payer.
  *
- * À la livraison (livraison seulement, si le serveur le propose) : rien ne
- * se paie ici. Au clic « Valider ma commande », une commande en ligne non
- * payée de ce navigateur est traitée comme ci-dessus (payée : suivi ;
- * payable : annulée, après l'avertissement si un paiement a été commencé,
- * même dans cette page), puis la commande est créée et le suivi l'annonce.
- * Elle arrive dans « À relancer » : le centre d'appels appelle pour la
- * confirmer.
+ * À la réception (au livreur pour une livraison, au restaurant pour un
+ * retrait, quand le back office le permet pour ce mode) : rien ne se paie
+ * ici. Au clic « Valider ma commande », une commande en ligne non payée de ce
+ * navigateur est traitée comme ci-dessus (payée : suivi ; payable : annulée,
+ * après l'avertissement si un paiement a été commencé, même dans cette page),
+ * puis la commande est créée et le suivi l'annonce. Selon le réglage du back
+ * office (26/11), elle part directement au restaurant, ou arrive dans « À
+ * relancer » : le centre d'appels appelle alors pour la confirmer.
  */
 export function EtapePaiement({
   client,
@@ -118,7 +125,8 @@ export function EtapePaiement({
   resume,
   pretAPayer,
   verifier,
-  propose,
+  paiement,
+  reception = "APRES_CONFIRMATION",
   onMoyen,
   onAller,
   onPaye,
@@ -139,8 +147,14 @@ export function EtapePaiement({
   pretAPayer: boolean;
   /** Contrôle des étapes avant de créer : faux si une étape bloque (la caisse y mène). */
   verifier: () => boolean;
-  /** Paiement à la livraison proposé (livraison, annoncé par le serveur) : le choix s'affiche. */
-  propose: boolean;
+  /**
+   * Ce que le back office permet pour ce mode (26/11) : en ligne seulement,
+   * à la réception seulement (au livreur, au restaurant), ou les deux, et le
+   * choix s'affiche alors.
+   */
+  paiement: PaiementMode;
+  /** Commande à payer à la réception : directe au restaurant, ou après l'appel (défaut). */
+  reception?: ParcoursReception;
   onMoyen: (moyen: MoyenPaiement) => void;
   onAller: (etape: 1 | 3 | 4) => void;
   /** Commande payée : panier vidé, suivi. */
@@ -506,11 +520,13 @@ export function EtapePaiement({
             </div>
           ))}
         </div>
-        {propose ? (
+        {paiement === "LES_DEUX" ? (
           <>
             <ChoixPaiement
               fournisseur={fournisseurEnLigne}
+              mode={creation.mode}
               moyen={aLaLivraison ? "OFFLINE" : "ONLINE"}
+              reception={reception}
               onChange={changerMoyen}
             />
             {tauxFrais ? (
@@ -523,6 +539,17 @@ export function EtapePaiement({
               />
             ) : null}
           </>
+        ) : paiement === "A_LA_RECEPTION" ? (
+          // Seul moyen permis pour ce mode : rien à choisir, on le dit.
+          <div className="grid gap-2">
+            <p className="text-base font-bold">
+              {titrePaiementReception(creation.mode)}
+            </p>
+            <p className="text-sm">{detailPaiementReception(creation.mode)}</p>
+            <p className="text-[13px] leading-[1.45] text-encre-doux">
+              {textePaiementReception(creation.mode, reception)}
+            </p>
+          </div>
         ) : (
           <>
             <div className="grid gap-2">
@@ -678,7 +705,9 @@ export function EtapePaiement({
           >
             {disponibilite?.message ??
               "Le paiement en ligne est momentanément indisponible."}
-            {propose ? " Vous pouvez payer à la livraison." : ""}
+            {paiement === "LES_DEUX"
+              ? ` Vous pouvez payer ${lieuPaiementReception(creation.mode)}.`
+              : ""}
           </p>
         ) : null}
         {enLigne && erreurChargement ? (

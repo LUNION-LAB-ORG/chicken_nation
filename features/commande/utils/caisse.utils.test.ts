@@ -8,6 +8,7 @@ import {
   etapeAccessible,
   etapeMaximale,
   livraisonPrete,
+  modeOuvert,
   moyenPaiementRetenu,
   obstacleLivraison,
   panierDeLaCommande,
@@ -214,12 +215,19 @@ describe("commande créée, pas encore payée", () => {
     );
     // Même panier : la commande est bien celle du panier (suivi, recette 1).
     expect(panierDeLaCommande(aLaLivraison, BASE.lignes)).toBe(true);
-    // Un retrait se paie toujours en ligne : rien ne change.
+    // Retrait payé au restaurant (26/11, si le back office le permet) :
+    // autre signature aussi, la commande en ligne non payée est remplacée.
     const retrait = { ...BASE, mode: "PICKUP", restaurantId: "r" };
 
-    expect(signatureCommande({ ...retrait, paiement: "OFFLINE" })).toBe(
+    expect(signatureCommande({ ...retrait, paiement: "OFFLINE" })).not.toBe(
       signatureCommande(retrait),
     );
+    // En ligne, l'empreinte d'avant : rien n'y est ajouté.
+    expect(JSON.parse(signatureCommande(retrait)).paiement).toBeUndefined();
+    expect(
+      JSON.parse(signatureCommande({ ...retrait, paiement: "ONLINE" }))
+        .paiement,
+    ).toBeUndefined();
   });
 
   it("panier de la commande payée sur le suivi : vidé seulement s'il n'a pas changé (recette 1)", () => {
@@ -249,15 +257,62 @@ describe("commande créée, pas encore payée", () => {
 });
 
 describe("moyen de paiement", () => {
-  it("à la livraison seulement s'il est choisi, pour une livraison, et proposé par le serveur", () => {
-    expect(moyenPaiementRetenu("OFFLINE", "DELIVERY", true)).toBe("OFFLINE");
-    expect(moyenPaiementRetenu("ONLINE", "DELIVERY", true)).toBe("ONLINE");
-    // Retrait, ou serveur qui ne le propose pas (ancien, réglage coupé).
-    expect(moyenPaiementRetenu("OFFLINE", "PICKUP", true)).toBe("ONLINE");
-    expect(moyenPaiementRetenu("OFFLINE", "DELIVERY", false)).toBe("ONLINE");
+  it("selon ce que le back office permet pour le mode : les deux, en ligne seulement, à la réception seulement", () => {
+    // Les deux : le choix du client, en ligne par défaut.
+    expect(moyenPaiementRetenu("OFFLINE", "LES_DEUX")).toBe("OFFLINE");
+    expect(moyenPaiementRetenu("ONLINE", "LES_DEUX")).toBe("ONLINE");
+    // En ligne seulement (serveur ancien, réglage coupé) : jamais à la réception.
+    expect(moyenPaiementRetenu("OFFLINE", "EN_LIGNE")).toBe("ONLINE");
+    expect(moyenPaiementRetenu("ONLINE", "EN_LIGNE")).toBe("ONLINE");
+    // À la réception seulement : quel que soit le choix gardé.
+    expect(moyenPaiementRetenu("ONLINE", "A_LA_RECEPTION")).toBe("OFFLINE");
+    expect(moyenPaiementRetenu(undefined, "A_LA_RECEPTION")).toBe("OFFLINE");
     // Valeur inconnue : en ligne.
-    expect(moyenPaiementRetenu(undefined, "DELIVERY", true)).toBe("ONLINE");
-    expect(moyenPaiementRetenu("CASH", "DELIVERY", true)).toBe("ONLINE");
+    expect(moyenPaiementRetenu(undefined, "LES_DEUX")).toBe("ONLINE");
+    expect(moyenPaiementRetenu("CASH", "LES_DEUX")).toBe("ONLINE");
+  });
+
+  it("mode ouvert : le réglage du type, et pour la livraison la coupure temporaire", () => {
+    const modes = (livraison = true, retrait = true) => ({
+      DELIVERY: { actif: livraison, paiement: "LES_DEUX", message: null },
+      PICKUP: { actif: retrait, paiement: "EN_LIGNE", message: null },
+    });
+
+    expect(modeOuvert("DELIVERY", modes(), true)).toBe(true);
+    expect(modeOuvert("PICKUP", modes(), true)).toBe(true);
+    // Coupure temporaire : la livraison seule.
+    expect(modeOuvert("DELIVERY", modes(), false)).toBe(false);
+    expect(modeOuvert("PICKUP", modes(), false)).toBe(true);
+    // Type retiré au back office.
+    expect(modeOuvert("DELIVERY", modes(false), true)).toBe(false);
+    expect(modeOuvert("PICKUP", modes(true, false), true)).toBe(false);
+  });
+
+  it("retrait retiré au back office : l'étape le dit ; ni livraison ni retrait : rien à choisir", () => {
+    const etat = {
+      mode: "PICKUP",
+      livraisonOuverte: true,
+      retraitOuvert: false,
+      adresse: null,
+      fraisConnus: false,
+      horsMode: [],
+      retrait: null,
+      heure: null,
+    };
+
+    expect(obstacleLivraison(etat)).toBe(
+      `Le retrait est momentanément indisponible${_}: passez en livraison.`,
+    );
+    expect(obstacleLivraison({ ...etat, livraisonOuverte: false })).toBe(
+      "La commande en ligne est momentanément indisponible.",
+    );
+    // Retrait ouvert (ou réglage absent) : le contrôle d'avant.
+    expect(obstacleLivraison({ ...etat, retraitOuvert: true })).toBe(
+      "Choisissez un restaurant ouvert pour continuer.",
+    );
+    expect(obstacleLivraison({ ...etat, retraitOuvert: undefined })).toBe(
+      "Choisissez un restaurant ouvert pour continuer.",
+    );
   });
 });
 

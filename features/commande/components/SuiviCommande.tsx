@@ -48,6 +48,8 @@ import {
   aConfirmer,
   aPayer,
   aPayerALaLivraison,
+  aPayerALaReception,
+  aPayerAuRestaurant,
   estTerminee,
 } from "../utils/statut.utils";
 import {
@@ -524,7 +526,9 @@ export default function SuiviCommande({
                 ? " à payer"
                 : aPayerALaLivraison(commande)
                   ? " · à payer à la livraison"
-                  : ""}
+                  : aPayerAuRestaurant(commande)
+                    ? " · à payer au restaurant"
+                    : ""}
           </p>
         </>
       ) : null}
@@ -560,12 +564,17 @@ export default function SuiviCommande({
   const restaurant = restaurantDeCommande(commande);
   // « Paiement accepté, part en cuisine » : seulement tant qu'elle est en cours.
   const blocPaye = justePaye && !annulee && !servie;
-  // À payer à la livraison, pas encore confirmée par le centre d'appels.
+  // À payer à la réception, pas encore confirmée par le centre d'appels.
   const attendAppel = aConfirmer(commande);
-  // « Commande reçue, notre équipe vous appelle » : tant qu'elle attend l'appel.
-  const blocEnvoyee = justeEnvoyee && attendAppel;
+  // À payer au livreur, ou au restaurant pour un retrait (26/11).
+  const aLaReception = aPayerALaReception(commande);
+  const auRestaurant = aPayerAuRestaurant(commande);
+  // « Commande reçue » juste après l'envoi : « notre équipe vous appelle »
+  // tant qu'elle attend l'appel ; partie directement au restaurant (réglage du
+  // back office, 26/11), « elle part en cuisine ».
+  const blocEnvoyee = justeEnvoyee && (attendAppel || aLaReception);
   // Total enregistré (relu sur le serveur) différent de celui validé au clic.
-  const ecartAffiche = aPayerALaLivraison(commande)
+  const ecartAffiche = aLaReception
     ? texteEcartMontant(commande.amount, ecartTotal)
     : null;
   const creneau = creneauRetrait(commande);
@@ -647,11 +656,14 @@ export default function SuiviCommande({
                 Commande reçue
               </h2>
               <p className="text-sm text-encre-doux">
-                Notre équipe vous appelle pour la confirmer. Vous paierez{" "}
+                {attendAppel
+                  ? "Notre équipe vous appelle pour la confirmer."
+                  : "Elle part en cuisine."}{" "}
+                Vous paierez{" "}
                 <strong className="whitespace-nowrap text-encre">
                   {fcfa(commande.amount)}
                 </strong>{" "}
-                à la livraison.
+                {auRestaurant ? "au restaurant" : "à la livraison"}.
               </p>
               {ecartAffiche ? (
                 <p
@@ -678,17 +690,21 @@ export default function SuiviCommande({
             </section>
           ) : null}
 
-          {aPayerALaLivraison(commande) ? (
+          {aLaReception ? (
             <section aria-labelledby="t-paiement-livraison" className={PANNEAU}>
               <h2 className={TITRE_PANNEAU} id="t-paiement-livraison">
-                Paiement à la livraison
+                {auRestaurant
+                  ? "Paiement au restaurant"
+                  : "Paiement à la livraison"}
               </h2>
               <p className="text-sm">
                 Vous paierez{" "}
                 <strong className="whitespace-nowrap">
                   {fcfa(commande.amount)}
                 </strong>{" "}
-                au livreur, en espèces ou par Mobile Money.
+                {auRestaurant
+                  ? "au restaurant, au moment du retrait."
+                  : "au livreur, en espèces ou par Mobile Money."}
               </p>
               {ecartAffiche ? (
                 <p

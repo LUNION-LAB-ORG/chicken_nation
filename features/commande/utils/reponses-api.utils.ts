@@ -5,7 +5,10 @@ import type {
   IFraisLivraison,
   IItineraireLivraison,
   IPlatDetail,
+  IReglageMode,
   IReglagesFidelite,
+  ModeCommande,
+  PaiementMode,
   Resultat,
 } from "../types/commande.types";
 
@@ -244,6 +247,7 @@ export function versConditionsCommande(brut: unknown): IConditionsCommande {
   });
   const lisible = grille.length > 0 && grille.every((p) => p !== null);
   const livraison = estObjet(d.paiement_livraison) ? d.paiement_livraison : {};
+  const paiementLivraison = livraison.disponible === true;
 
   return {
     tauxFraisService,
@@ -251,7 +255,57 @@ export function versConditionsCommande(brut: unknown): IConditionsCommande {
       d.grille_frais_appliquee === true && lisible
         ? (grille as NonNullable<(typeof grille)[number]>[])
         : null,
-    paiementLivraison: livraison.disponible === true,
+    paiementLivraison,
+    modes: versModes(d.types, paiementLivraison),
+    reception: d.reception === "DIRECTE" ? "DIRECTE" : "APRES_CONFIRMATION",
+  };
+}
+
+const PAIEMENTS_MODE: PaiementMode[] = [
+  "EN_LIGNE",
+  "A_LA_RECEPTION",
+  "LES_DEUX",
+];
+
+/** Réglage d'un mode tel que le serveur le publie (`types.DELIVERY`...), ou null s'il est illisible. */
+function versReglageMode(brut: unknown): IReglageMode | null {
+  if (!estObjet(brut) || typeof brut.actif !== "boolean") return null;
+  const paiement = PAIEMENTS_MODE.find((p) => p === brut.paiement);
+
+  if (!paiement) return null;
+
+  return {
+    actif: brut.actif,
+    paiement,
+    message:
+      typeof brut.message === "string" && brut.message.trim()
+        ? brut.message.trim()
+        : null,
+  };
+}
+
+/**
+ * Réglages par mode (`types`, 26/11). Serveur plus ancien, ou réponse
+ * illisible : ce que le site faisait avant, les deux modes proposés et payés
+ * en ligne, plus le paiement à la livraison quand le serveur l'annonce.
+ */
+function versModes(
+  brut: unknown,
+  paiementLivraison: boolean,
+): Record<ModeCommande, IReglageMode> {
+  const t = estObjet(brut) ? brut : {};
+  const livraison = versReglageMode(t.DELIVERY);
+  const retrait = versReglageMode(t.PICKUP);
+
+  if (livraison && retrait) return { DELIVERY: livraison, PICKUP: retrait };
+
+  return {
+    DELIVERY: {
+      actif: true,
+      paiement: paiementLivraison ? "LES_DEUX" : "EN_LIGNE",
+      message: null,
+    },
+    PICKUP: { actif: true, paiement: "EN_LIGNE", message: null },
   };
 }
 

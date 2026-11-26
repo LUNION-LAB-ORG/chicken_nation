@@ -113,11 +113,14 @@ function caissePourEcrire(get: Getter): ICaisseGardee {
 /** Moyen de paiement tel que choisi (lu par moyenPaiementAtom, plus bas). */
 const moyenPaiementBrutAtom = atom<MoyenPaiement>("ONLINE");
 
-/** Livraison ou retrait. Le retrait se paie toujours en ligne. */
+/**
+ * Livraison ou retrait. Changer de mode ramène le paiement en ligne : « à la
+ * livraison » et « au restaurant » ne sont pas le même choix.
+ */
 export const modeAtom = atom(
   (get) => get(caisseAtom).mode,
   (get, set, mode: ModeCommande) => {
-    if (mode !== "DELIVERY") set(moyenPaiementBrutAtom, "ONLINE");
+    if (mode !== get(caisseAtom).mode) set(moyenPaiementBrutAtom, "ONLINE");
     set(caisseGardeeAtom, { ...caissePourEcrire(get), mode });
   },
 );
@@ -156,22 +159,16 @@ export const restaurantIdAtom = atom(
 // ── Moyen de paiement (en mémoire) ────────────────────────────────────────
 
 /**
- * Moyen de paiement choisi à l'étape Paiement : en ligne par défaut. À la
- * livraison seulement pour une livraison : passer en retrait le ramène en
- * ligne (et il y reste en revenant à la livraison). Si le serveur ne propose
- * pas le paiement à la livraison, la caisse le ramène aussi en ligne
- * (caisse.utils, moyenPaiementRetenu).
+ * Moyen de paiement choisi à l'étape Paiement : en ligne par défaut, ou à la
+ * réception (au livreur, au restaurant). Changer de mode le ramène en ligne
+ * (`modeAtom`). Ce que le back office permet pour le mode n'est pas connu
+ * ici : la caisse retient le moyen permis (caisse.utils,
+ * moyenPaiementRetenu) et corrige ce choix s'il n'est pas proposé.
  */
 export const moyenPaiementAtom = atom(
-  (get): MoyenPaiement =>
-    get(modeAtom) === "DELIVERY" ? get(moyenPaiementBrutAtom) : "ONLINE",
-  (get, set, moyen: MoyenPaiement) =>
-    set(
-      moyenPaiementBrutAtom,
-      moyen === "OFFLINE" && get(modeAtom) === "DELIVERY"
-        ? "OFFLINE"
-        : "ONLINE",
-    ),
+  (get): MoyenPaiement => get(moyenPaiementBrutAtom),
+  (_get, set, moyen: MoyenPaiement) =>
+    set(moyenPaiementBrutAtom, moyen === "OFFLINE" ? "OFFLINE" : "ONLINE"),
 );
 
 // ── Étapes (en mémoire) ───────────────────────────────────────────────────
