@@ -1,5 +1,3 @@
-import { cache } from "react";
-
 import { IPromotionPublique } from "./promotion.type";
 
 import { baseURL } from "@/config/api";
@@ -54,22 +52,3 @@ export const promotionAPI: IPromotionAPI = {
     return lirePromotionsPubliques(params.limit || 12);
   },
 };
-
-/**
- * « Offres du moment » (offres fidélité publiques, en cours). Section
- * secondaire : en cas d'échec, liste vide (section masquée) plutôt qu'une
- * page bloquée. C'est aussi le cas tant que la route publique n'est pas en
- * production.
- */
-export const obtenirOffresDuMoment = cache(
-  async (limite: number = 12): Promise<IPromotionPublique[]> => {
-    try {
-      return (await lirePromotionsPubliques(limite)).data;
-    } catch (erreur) {
-      // eslint-disable-next-line no-console -- journal du serveur : section masquée
-      console.warn("Offres du moment masquées :", (erreur as Error).message);
-
-      return [];
-    }
-  },
-);

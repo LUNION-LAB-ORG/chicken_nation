@@ -17,7 +17,7 @@ import { obtenirConfigFidelite } from "@/features/fidelite/fidelite.api";
 import { obtenirCartePublique } from "@/features/menus/apis/menu-public.api";
 import { platEnVedette } from "@/features/menus/carte";
 import { CLE_PROMOTIONS } from "@/features/menus/carte.categories";
-import { obtenirOffresDuMoment } from "@/features/promotion/promotion.api";
+import { obtenirOffresDuMoment } from "@/features/vitrine/vitrine.api";
 import { obtenirRestaurantsDuSite } from "@/features/restaurants/restaurant.api";
 import { INSECABLE } from "@/lib/typo";
 

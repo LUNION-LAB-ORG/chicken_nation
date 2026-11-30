@@ -1,5 +1,5 @@
 import type { IConfigFidelite } from "@/features/fidelite/fidelite.api";
-import type { IPromotionPublique } from "@/features/promotion/promotion.type";
+import type { IOffreDuMoment } from "@/features/vitrine/vitrine.type";
 
 import Image from "../Image";
 import { BadgesStores } from "../BadgesStores";
@@ -68,7 +68,7 @@ export function VosAvantages({
   offres,
 }: {
   config: IConfigFidelite;
-  offres: readonly IPromotionPublique[];
+  offres: readonly IOffreDuMoment[];
 }) {
   return (
     <Section

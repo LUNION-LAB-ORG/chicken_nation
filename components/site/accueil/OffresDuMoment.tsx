@@ -1,24 +1,24 @@
-import type { IPromotionPublique } from "@/features/promotion/promotion.type";
+import type { IOffreDuMoment } from "@/features/vitrine/vitrine.type";
 
 import { RangeeDefilante } from "../RangeeDefilante";
 
-import { conditionsOffre, remiseOffre } from "./avantages.textes";
 import styles from "./VosAvantages.module.css";
 
 import { typo } from "@/lib/typo";
 
 /**
- * « Offres du moment » (offres fidélité publiques et en cours,
- * `GET /fidelity/promotions/public`), rangée compacte dans « Vos avantages ».
- * Absente de la maquette : remise en service le 03/10. Masquée s'il n'y a
- * aucune offre (route absente d'un serveur pas encore mis à jour comprise).
- * Les couleurs choisies au backoffice ne sont pas reprises : la rangée garde
- * celles de la section.
+ * « Offres du moment », rangée compacte dans « Vos avantages ». Depuis le
+ * 30/11 elle lit la vitrine « À la une » (`GET /marketing/a-la-une`), la même
+ * que l'application : les offres réglées au back-office dans Marketing,
+ * Nouveautés, avec leur pastille, leur code et leurs conditions écrits par le
+ * serveur. Masquée s'il n'y a aucune offre (route absente d'un serveur pas
+ * encore mis à jour comprise). Les couleurs choisies au back-office ne sont
+ * pas reprises : la rangée garde celles de la section.
  */
 export function OffresDuMoment({
   offres,
 }: {
-  offres: readonly IPromotionPublique[];
+  offres: readonly IOffreDuMoment[];
 }) {
   if (offres.length === 0) return null;
 
@@ -27,8 +27,8 @@ export function OffresDuMoment({
       <div className={styles.offresTete}>
         <h3 id="offres-du-moment">Offres du moment</h3>
         <p>
-          À utiliser dans l&apos;application, selon les conditions de chaque
-          offre.
+          À utiliser sur le site ou dans l&apos;application, selon les
+          conditions de chaque offre.
         </p>
       </div>
       <RangeeDefilante
@@ -37,20 +37,26 @@ export function OffresDuMoment({
         colonnes={3}
         libelle="Offres du moment"
       >
-        {offres.map((offre) => {
-          const conditions = conditionsOffre(offre);
+        {offres.map((mise) => {
+          const { offre } = mise;
+          const conditions = offre.code
+            ? [
+                `Code à saisir au moment de payer : ${offre.code}`,
+                ...offre.conditions,
+              ]
+            : offre.conditions;
 
           return (
-            <li key={offre.id} className={styles.offre}>
-              <p className={styles.remise}>{remiseOffre(offre)}</p>
-              <p className={styles.offreTitre}>{typo(offre.title)}</p>
-              {offre.description ? (
-                <p className={styles.offreTexte}>{typo(offre.description)}</p>
+            <li key={mise.id} className={styles.offre}>
+              <p className={styles.remise}>{offre.pastille}</p>
+              <p className={styles.offreTitre}>{typo(mise.titre)}</p>
+              {mise.phrase ? (
+                <p className={styles.offreTexte}>{typo(mise.phrase)}</p>
               ) : null}
               {conditions.length > 0 ? (
                 <ul className={styles.conditions}>
                   {conditions.map((c) => (
-                    <li key={c}>{c}</li>
+                    <li key={c}>{typo(c)}</li>
                   ))}
                 </ul>
               ) : null}

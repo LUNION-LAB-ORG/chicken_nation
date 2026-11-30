@@ -6,12 +6,7 @@ import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Accroche, phraseRestaurants } from "./Accroche";
-import {
-  chiffresPoints,
-  conditionsOffre,
-  remiseOffre,
-  texteNiveaux,
-} from "./avantages.textes";
+import { chiffresPoints, texteNiveaux } from "./avantages.textes";
 import { BandeInfos } from "./BandeInfos";
 import { CommanderEnLigne } from "./CommanderEnLigne";
 import { LaMarque } from "./LaMarque";
@@ -54,19 +49,37 @@ const BASE_TEST = lireConfigFidelite({
   is_active: true,
 });
 
-// Offres de la base de test (GET /fidelity/promotions/public, 05/10).
+// Mise en avant de la vitrine (GET /marketing/a-la-une, 30/11). Données fictives.
 const OFFRE = {
-  id: "585a0b64",
-  title: "ESSAI PUBLIC visible 1",
-  description: null,
-  discount_type: "PERCENTAGE",
-  discount_value: 10,
-  min_order_amount: 5000,
-  max_discount_amount: null,
-  max_usage_per_user: 1,
-  start_date: "2026-10-02T11:19:51.319Z",
-  expiration_date: "2026-10-08T00:00:00.000Z",
-  status: "ACTIVE",
+  id: "mise-1",
+  titre: "ESSAI PUBLIC visible 1",
+  phrase: "Sur tout votre panier.",
+  image: null,
+  illustration: null,
+  image_fenetre: null,
+  lien: null,
+  bouton: "Voir l'offre",
+  couleurs: { fond: null, texte: null },
+  emplacements: ["OFFERS_BLOCK"],
+  debut: null,
+  fin: "2026-12-06T23:59:00.000Z",
+  en_cours: true,
+  offre: {
+    type: "PROMO_CODE",
+    id: "code-1",
+    nom: null,
+    pastille: "−10\u00a0%",
+    code: "ESSAI10",
+    minimum: 5000,
+    conditions: [
+      "Minimum de commande : 5\u00a0000\u00a0F",
+      "Jusqu'au dimanche 6 décembre, 23:59",
+    ],
+    tout_le_menu: true,
+    plats: [],
+    categories: [],
+    restaurants: [],
+  },
 };
 
 const carte = construireCarte(platsProduction);
@@ -229,39 +242,34 @@ describe("Vos avantages", () => {
     ).toBe("VIP à 700 points gagnés dans l'année, VVIP à 1 000.");
   });
 
-  it("offres du moment : remise, conditions et dernier jour valable", () => {
-    expect(sansInsecables(remiseOffre(OFFRE))).toBe("10 % de remise");
-    expect(
-      sansInsecables(
-        remiseOffre({ discount_type: "FIXED_AMOUNT", discount_value: 2000 }),
-      ),
-    ).toBe("2 000 FCFA de remise");
-    expect(
-      remiseOffre({ discount_type: "BUY_X_GET_Y", discount_value: 0 }),
-    ).toBe("Offre spéciale");
-    // Fin enregistrée à minuit : le dernier jour valable est la veille.
-    expect(conditionsOffre(OFFRE).map(sansInsecables)).toEqual([
-      "Dès 5 000 FCFA de commande",
-      "Une fois par client",
-      "Jusqu'au 7 octobre",
-    ]);
-    expect(
-      conditionsOffre({
-        ...OFFRE,
-        max_discount_amount: 3000,
-        max_usage_per_user: null,
-        expiration_date: "2026-11-02T00:00:00.000Z",
-      }).map(sansInsecables),
-    ).toEqual([
-      "Remise plafonnée à 3 000 FCFA",
-      "Dès 5 000 FCFA de commande",
-      "Jusqu'au 1er novembre",
-    ]);
-
+  it("offres du moment : la pastille, le code et les conditions écrits par le serveur", () => {
     const html = renderToStaticMarkup(<OffresDuMoment offres={[OFFRE]} />);
 
     expect(html).toContain("Offres du moment");
     expect(html).toContain("ESSAI PUBLIC visible 1");
+    const lu = texteVisible(html);
+
+    expect(lu).toContain("−10 %");
+    expect(lu).toContain("Code à saisir au moment de payer : ESSAI10");
+    expect(lu).toContain("Minimum de commande : 5 000 F");
+    // Offre de livraison : pas de code, seulement ses conditions.
+    const livraison = {
+      ...OFFRE,
+      id: "mise-2",
+      offre: {
+        ...OFFRE.offre,
+        type: "DELIVERY_OFFER",
+        code: null,
+        pastille: "Livraison offerte",
+        conditions: ["Dès 8\u00a0000\u00a0F de commande"],
+      },
+    };
+    const luLivraison = texteVisible(
+      renderToStaticMarkup(<OffresDuMoment offres={[livraison]} />),
+    );
+
+    expect(luLivraison).toContain("Livraison offerte");
+    expect(luLivraison).not.toContain("Code à saisir");
     expect(renderToStaticMarkup(<OffresDuMoment offres={[]} />)).toBe("");
   });
 });
@@ -281,7 +289,14 @@ describe("Textes de l'accueil", () => {
     renderToStaticMarkup(
       <VosAvantages
         config={PRODUCTION}
-        offres={[OFFRE, { ...OFFRE, id: "b", discount_value: 20 }]}
+        offres={[
+          OFFRE,
+          {
+            ...OFFRE,
+            id: "b",
+            offre: { ...OFFRE.offre, pastille: "−15\u00a0%" },
+          },
+        ]}
       />,
     ),
   ].join("\n");
